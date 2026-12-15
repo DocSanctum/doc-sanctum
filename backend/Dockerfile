@@ -11,7 +11,7 @@ COPY certs/ /tmp/corporate-certs/
 RUN cat /tmp/corporate-certs/*.crt > /usr/local/share/corporate-ca-bundle.pem 2>/dev/null; \
     touch /usr/local/share/corporate-ca-bundle.pem
 ENV NODE_EXTRA_CA_CERTS=/usr/local/share/corporate-ca-bundle.pem
-ARG MERMAID_VERSION=11.16.1
+ARG MERMAID_VERSION=11.17.2
 WORKDIR /tmp/mermaid
 RUN npm pack "mermaid@${MERMAID_VERSION}" --silent \
     && tar -xzf mermaid-*.tgz package/dist/mermaid.min.js \

@@ -8,6 +8,8 @@ python-multipart==0.0.31
 pydantic-settings==2.5.2
 mcp==1.30.0
 chromadb==1.5.9
+# Pinned below 1.0, whose Tokenizer drops enable_truncation used in embedding.py.
+tokenizers==0.23.3
 geoip2fast==1.2.2
 cryptography==50.0.0
 pypdf==6.21.4
