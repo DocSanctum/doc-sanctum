@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'backend/**'
+      # The mermaid version test compares the backend pin with this lockfile.
+      - 'frontend/package-lock.json'
       - '.github/workflows/backend-ci.yml'
 
 concurrency:
