@@ -22,13 +22,14 @@
           :reveal-path="revealPath"
           :reveal-token="revealToken"
           @select-file="$emit('select-file', $event)"
+          @open-in-new-tab="$emit('open-in-new-tab', $event)"
         />
       </div>
     </li>
-    <li v-else>
+    <li v-else class="group flex items-center">
       <button
         ref="fileBtn"
-        class="flex items-center gap-1.5 text-xs w-full text-left py-0.5 px-1 rounded truncate text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+        class="flex items-center gap-1.5 text-xs flex-1 min-w-0 text-left py-0.5 px-1 rounded truncate text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
         :class="[{ 'tree-reveal-flash': flashing }, activeMatchTint, activePaneHoverClass]"
         @click="$emit('select-file', node.path)"
       >
@@ -50,6 +51,14 @@
           :title="fileErrorTitle"
         >⚠</span>
       </button>
+      <button
+        v-if="!isPdf"
+        type="button"
+        class="open-in-new-tab shrink-0 w-4 text-xs leading-none text-gray-400 hover:text-blue-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        :title="t('sidebar.treeNode.openInNewTab')"
+        :aria-label="`${node.name} — ${t('sidebar.treeNode.openInNewTab')}`"
+        @click="$emit('open-in-new-tab', node.path)"
+      >+</button>
     </li>
   </ul>
 </template>
@@ -67,9 +76,11 @@ const props = defineProps<{
   revealPath?: string | null
   revealToken?: number
 }>()
-defineEmits<{ 'select-file': [path: string] }>()
+defineEmits<{ 'select-file': [path: string]; 'open-in-new-tab': [path: string] }>()
 
 const { t } = useI18n()
+// PDFs open outside the app, so they never get a tab.
+const isPdf = computed(() => props.node.path.toLowerCase().endsWith('.pdf'))
 const { paneMatches, activePaneId, colorOf } = usePanes()
 const matches = computed(() => paneMatches(props.sourceId, props.node.path))
 // 활성 패널에 열려 있는 문서는 트리에서도 한 번 더 눈에 띄어야, 트리 클릭이

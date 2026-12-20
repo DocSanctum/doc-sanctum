@@ -52,6 +52,7 @@
           <FileTree
             :source-id="treeSourceId"
             @select-file="selectFile"
+            @open-in-new-tab="openFileInNewTab"
           />
         </div>
       </div>
@@ -130,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onKeyStroke } from '@vueuse/core'
 import SourceList from './components/Sidebar/SourceList.vue'
@@ -150,7 +151,7 @@ import { useSearch, searchShortcutLabel } from './composables/useSearch'
 
 const { t } = useI18n()
 const { sourcesQuery, remove } = useSources()
-const { panes, activePaneId, openInActivePane, clearSource } = usePanes()
+const { panes, activePaneId, openInActivePane, openInNewTab, clearSource } = usePanes()
 const { reveal } = useTreeReveal()
 const search = useSearch()
 
@@ -183,12 +184,13 @@ onKeyStroke('Escape', closeSettings)
 // 소스를 기준으로 초기화한다.
 const treeSourceId = ref<string | null>(panes.value[0]?.sourceId ?? null)
 
-// 분할 보기에서 다른 패널을 클릭해 활성 패널이 바뀌면, 그 패널이 어느 소스의
-// 문서를 보고 있는지 트리에서 바로 확인할 수 있도록 트리를 해당 소스로 전환하고
-// 그 문서 항목까지 펼쳐서 보여준다(reveal). 패널이 비어 있으면 트리는 그대로 둔다.
-watch(activePaneId, (id) => {
-  const pane = panes.value.find((p) => p.id === id)
-  if (!pane?.sourceId || !pane.filePath) return
+// Switching panes or tabs brings the tree to the document now in view. A tab
+// opened from the tree itself is already in view there, so the tree stays put.
+let openingFromTree = false
+const activePane = computed(() => panes.value.find((p) => p.id === activePaneId.value))
+watch([activePaneId, () => activePane.value?.activeTabId], () => {
+  const pane = activePane.value
+  if (openingFromTree || !pane?.sourceId || !pane.filePath) return
   treeSourceId.value = pane.sourceId
   reveal(pane.filePath)
 })
@@ -254,6 +256,13 @@ function selectFile(sourceId: string, path: string) {
   treeSourceId.value = sourceId
   openInActivePane(sourceId, path)
   view.value = 'viewer'
+}
+
+function openFileInNewTab(sourceId: string, path: string) {
+  openingFromTree = true
+  openInNewTab(sourceId, path)
+  view.value = 'viewer'
+  nextTick(() => { openingFromTree = false })
 }
 
 function requestDelete(id: string) {

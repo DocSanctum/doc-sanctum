@@ -212,6 +212,27 @@ describe('CommandPalette', () => {
     expect(useSearch().isOpen.value).toBe(false)
   })
 
+  it('opens a result in the active tab of the chosen pane without adding a tab', async () => {
+    vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
+    vi.mocked(api.search).mockResolvedValue({ query: 'kw', matches: [makeMatch()], warnings: [] })
+
+    const { addPane, addTab, openInActivePane, setActivePane, panes } = usePanes()
+    addPane()
+    openInActivePane('s1', 'kept.md')
+    addTab(2)
+    setActivePane(1)
+
+    wrapper = mountPalette()
+    useSearch().open()
+    await flushPromises()
+    useSearch().setQuery('kw')
+    await wait(300)
+    await flushPromises()
+    await wrapper.findAll('.search-result-row button')[1].trigger('click')
+
+    expect(panes.value[1].tabs.map((tab) => tab.filePath)).toEqual(['kept.md', 'a.md'])
+  })
+
   it('does not show per-pane icons when only one pane is open', async () => {
     vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
     vi.mocked(api.search).mockResolvedValue({ query: 'kw', matches: [makeMatch()], warnings: [] })

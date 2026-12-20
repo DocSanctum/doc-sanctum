@@ -12,6 +12,7 @@
       :reveal-path="revealPath"
       :reveal-token="revealToken"
       @select-file="$emit('select-file', sourceId!, $event)"
+      @open-in-new-tab="$emit('open-in-new-tab', sourceId!, $event)"
     />
     <div v-else class="text-xs text-gray-400 px-3 py-1">{{ t('sidebar.fileTree.empty') }}</div>
   </div>
@@ -30,7 +31,10 @@ const props = defineProps<{
   sourceId: string | null
 }>()
 
-defineEmits<{ 'select-file': [sourceId: string, path: string] }>()
+defineEmits<{
+  'select-file': [sourceId: string, path: string]
+  'open-in-new-tab': [sourceId: string, path: string]
+}>()
 
 const { t } = useI18n()
 const sourceIdRef = computed(() => props.sourceId)

@@ -43,6 +43,7 @@ export const en = {
       empty: 'No markdown files',
     },
     treeNode: {
+      openInNewTab: 'Open in a new tab',
       paneOpen: 'Open in pane {paneId}',
       paneOpenActive: 'Open in pane {paneId} (active)',
       indexError: {
@@ -102,6 +103,12 @@ export const en = {
       title: 'Contents',
       expand: 'Expand table of contents',
       collapse: 'Collapse table of contents',
+    },
+    tabs: {
+      listLabel: 'Open documents',
+      empty: 'New tab',
+      add: 'Open a new tab',
+      close: 'Close {name}',
     },
     pane: {
       changeColorTitle: 'Change pane {paneId} color',

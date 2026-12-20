@@ -70,3 +70,25 @@ describe('TreeNode pane color indicators', () => {
     expect(wrapper.find('button').classes()).toContain('bg-blue-500/10')
   })
 })
+
+describe('TreeNode new tab button', () => {
+  const folder = {
+    path: 'docs', name: 'docs', is_dir: true,
+    children: [
+      { path: 'docs/a.md', name: 'a.md', is_dir: false },
+      { path: 'docs/b.PDF', name: 'b.PDF', is_dir: false },
+    ],
+  }
+
+  it('exists only for documents that open in the app', () => {
+    const wrapper = mount(TreeNode, { props: { node: folder, sourceId: 's1' } })
+    expect(wrapper.findAll('.open-in-new-tab')).toHaveLength(1)
+  })
+
+  it('reports the path through parent folders without selecting the file', async () => {
+    const wrapper = mount(TreeNode, { props: { node: folder, sourceId: 's1' } })
+    await wrapper.find('.open-in-new-tab').trigger('click')
+    expect(wrapper.emitted('open-in-new-tab')).toEqual([['docs/a.md']])
+    expect(wrapper.emitted('select-file')).toBeUndefined()
+  })
+})

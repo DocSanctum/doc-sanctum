@@ -134,10 +134,34 @@ export interface LocaleResult {
 export type PaneId = 1 | 2
 export type PaneColor = 'blue' | 'amber' | 'orange' | 'sky' | 'red' | 'purple' | 'gray'
 
-export interface ViewerPaneState {
-  id: PaneId
+export interface DocumentRef {
+  sourceId: string
+  filePath: string
+}
+
+// Both fields are null together when the tab has no document yet.
+export interface ViewerTab {
+  id: number
   sourceId: string | null
   filePath: string | null
+  history: DocumentRef[]
+  historyIndex: number
+}
+
+// sourceId and filePath mirror the document in the pane's active tab.
+export interface ViewerPaneState {
+  id: PaneId
+  tabs: ViewerTab[]
+  activeTabId: number
+  sourceId: string | null
+  filePath: string | null
+}
+
+// Where the reader was in a tab. See utils/scrollAnchor.ts for line and offset.
+export interface ScrollPosition extends DocumentRef {
+  line: number | null
+  offset: number
+  ratio?: number
 }
 
 export interface PaneMatch {
