@@ -1,0 +1,92 @@
+name: Weekly Build
+
+# Builds main from scratch, because outside changes such as a new base image
+# or a moved download can break fresh installs without any commit here.
+on:
+  schedule:
+    - cron: '0 7 * * 1' # weekly, Monday 07:00 UTC
+  workflow_dispatch:
+  # Lets a change to this workflow test itself before it is merged.
+  pull_request:
+    paths:
+      - '.github/workflows/weekly-build.yml'
+
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    # Naming bash turns on pipefail, so a failure piped into tee still counts.
+    shell: bash
+
+env:
+  COMPOSE_FILE: docker-compose.yml:docker-compose.prod.yml
+  FRONTEND_PORT: 3000
+
+jobs:
+  build:
+    name: Build & Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          echo "LOG=$RUNNER_TEMP/weekly-build.log" >> "$GITHUB_ENV"
+          cp .env.example .env
+          # The compose file mounts a volume here, under a read-only $HOME.
+          mkdir -p "$HOME/.cache/chroma"
+      # Step limits stay below the job limit, because a job that times out is
+      # cancelled and would skip the issue step.
+      - name: Build images without cache
+        timeout-minutes: 20
+        run: docker compose --progress plain build --pull --no-cache 2>&1 | tee -a "$LOG"
+      - name: Start the stack
+        timeout-minutes: 8
+        run: docker compose up -d --wait --wait-timeout 300 2>&1 | tee -a "$LOG"
+      # The bundled sample docs are indexed on first start, so a search hit
+      # covers nginx, the API, the embedding model and the vector store.
+      - name: Smoke test
+        run: |
+          {
+            base="http://localhost:$FRONTEND_PORT"
+            curl -fsS "$base/" | grep -q '<div id="app">'
+            echo "The frontend page loads."
+            deadline=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              response="$(curl -sS --max-time 20 "$base/api/v1/semantic-search?q=diagram" || true)"
+              if jq -e '.results | length > 0' <<< "$response" > /dev/null 2>&1; then
+                echo "Semantic search returns results."
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "Semantic search returned no results. Last response: $response"
+            exit 1
+          } 2>&1 | tee -a "$LOG"
+      - name: Show container logs
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 100
+      - name: File or update tracking issue
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="ci: weekly build of main failed (automated check)"
+          BODY_FILE="$(mktemp)"
+          {
+            echo "The weekly build of main from scratch failed. The last lines of its log:"
+            echo
+            echo '```'
+            tail -n 40 "$LOG" | cut -c 1-500 || true
+            echo '```'
+            echo
+            echo "_Filed automatically by the Weekly Build workflow (run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}). Close this issue once the build passes again; a new one will be filed if it fails later._"
+          } > "$BODY_FILE"
+          existing="$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$BODY_FILE"
+          else
+            gh issue create --title "$TITLE" --body-file "$BODY_FILE"
+          fi
