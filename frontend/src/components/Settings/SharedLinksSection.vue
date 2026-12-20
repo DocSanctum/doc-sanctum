@@ -57,6 +57,13 @@
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button
+            v-if="!baseUrlIsPlaceholder"
+            type="button"
+            class="share-qr-toggle text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+            :aria-expanded="qrOpenId === link.id"
+            @click="qrOpenId = qrOpenId === link.id ? '' : link.id"
+          >{{ t('share.qr.button') }}</button>
+          <button
             type="button"
             class="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
             @click="copyLink(link)"
@@ -68,6 +75,7 @@
             @click="revokeLink(link)"
           >{{ t('share.settings.revoke') }}</button>
         </div>
+        <ShareQrCode v-if="qrOpenId === link.id" :url="linkFor(link.token)" class="basis-full py-2" />
       </div>
     </div>
   </section>
@@ -77,6 +85,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useShareLinks } from '../../composables/useShareLinks'
+import ShareQrCode from '../Viewer/ShareQrCode.vue'
 import type { ShareLink } from '../../types'
 
 const { t, locale } = useI18n()
@@ -94,6 +103,7 @@ const {
 const links = computed(() => linksQuery.data.value ?? [])
 const baseUrlDraft = ref('')
 const copiedId = ref('')
+const qrOpenId = ref('')
 
 watch(
   () => settingsQuery.data.value?.base_url,

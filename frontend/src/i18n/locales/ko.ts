@@ -206,6 +206,12 @@ export const ko: MessageSchema = {
     button: '읽기 전용 공유 링크 만들기',
     notReachable: '아직 팀원이 링크를 열 수 없습니다. 공유 포트가 이 PC에서만 열려 있어요. .env에 REMOTE_MCP_BIND_ADDRESS=0.0.0.0을 넣고 다시 시작하세요.',
     placeholderWarning: '<this-pc-ip>를 이 PC의 LAN 주소로 바꾸거나, 설정 → 공유 링크에서 기준 주소를 지정하세요.',
+    qr: {
+      button: 'QR',
+      label: '공유 링크 QR 코드',
+      hint: '같은 네트워크의 휴대폰 카메라로 찍으면 열려요.',
+      localNameHint: '휴대폰에서 안 열리면 설정 → 공유 링크에서 기준 주소를 IP(예: http://192.168.0.10:8020)로 바꿔 주세요.',
+    },
     dialog: {
       title: '이 문서 공유하기',
       labelField: '라벨',

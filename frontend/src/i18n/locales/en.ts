@@ -204,6 +204,12 @@ export const en = {
     button: 'Share a view-only link',
     notReachable: 'Teammates cannot open links yet: the share port only listens on this machine. Set REMOTE_MCP_BIND_ADDRESS=0.0.0.0 in .env and restart.',
     placeholderWarning: 'Replace <this-pc-ip> with this machine\'s LAN address, or set a base URL in Settings → Shared links.',
+    qr: {
+      button: 'QR',
+      label: 'Share link QR code',
+      hint: 'Scan with a phone camera on the same network to open it.',
+      localNameHint: "If a phone can't open it, set the base URL in Settings → Shared links to this PC's IP (e.g. http://192.168.0.10:8020).",
+    },
     dialog: {
       title: 'Share this document',
       labelField: 'Label',
