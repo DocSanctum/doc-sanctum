@@ -44,6 +44,7 @@
         <p v-if="baseUrlIsPlaceholder" class="text-xs text-amber-600 dark:text-amber-400 mb-2">
           {{ t('share.placeholderWarning') }}
         </p>
+        <ShareQrCode v-else :url="createdUrl" class="my-3" />
         <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">{{ t('share.dialog.manageHint') }}</p>
         <div class="flex justify-end">
           <button type="button" class="btn-primary" @click="$emit('close')">{{ t('share.dialog.done') }}</button>
@@ -58,6 +59,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useClipboard, onKeyStroke } from '@vueuse/core'
 import { useShareLinks } from '../../composables/useShareLinks'
+import ShareQrCode from './ShareQrCode.vue'
 import type { ShareLink } from '../../types'
 
 const props = defineProps<{ sourceId: string; path: string }>()
