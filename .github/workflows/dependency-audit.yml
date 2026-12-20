@@ -25,7 +25,7 @@ jobs:
         id: audit
         run: |
           set +e
-          pip-audit -r backend/requirements.txt > audit-output.txt 2>&1
+          pip-audit --disable-pip -r backend/requirements.lock > audit-output.txt 2>&1
           echo "found=$?" >> "$GITHUB_OUTPUT"
           cat audit-output.txt
       - name: File or update tracking issue
@@ -37,7 +37,7 @@ jobs:
           TITLE="chore: backend dependency vulnerabilities (automated audit)"
           BODY_FILE="$(mktemp)"
           {
-            echo "Weekly \`pip-audit -r backend/requirements.txt\` found known vulnerabilities:"
+            echo "Weekly \`pip-audit -r backend/requirements.lock\` found known vulnerabilities:"
             echo
             echo '```'
             cat audit-output.txt
@@ -68,23 +68,29 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
-            Weekly pip-audit found vulnerabilities in backend/requirements.txt,
+            Weekly pip-audit found vulnerabilities in backend/requirements.lock,
             tracked in issue #${{ steps.file_issue.outputs.issue_number }}. Read
             audit-output.txt (repo root) for the full findings.
 
-            Some findings may have a clean, minimal version-bump fix in
-            backend/requirements.txt while others don't (e.g. no patched
-            release exists yet, or the fix requires a breaking major-version
-            upgrade). Evaluate each finding independently — don't treat the
+            backend/requirements.txt lists the direct dependencies, and
+            scripts/lock-backend.sh generates backend/requirements.lock and
+            backend/requirements-dev.lock from it. Never edit the lockfiles by
+            hand. Install uv first with `pip install uv==0.11.21`.
+
+            Some findings may have a clean, minimal version-bump fix while
+            others don't (e.g. no patched release exists yet, or the fix
+            requires a breaking major-version upgrade). Evaluate each finding independently — don't treat the
             whole batch as all-or-nothing.
 
             For whichever findings DO have a clean version bump available:
-            bump only those in backend/requirements.txt (no unrelated
-            changes), then verify:
-            - `pip install -r backend/requirements.txt -r backend/requirements-dev.txt`
+            bump only those (no unrelated changes). For a direct dependency,
+            edit backend/requirements.txt and run `scripts/lock-backend.sh`.
+            For any other package, run
+            `scripts/lock-backend.sh --upgrade-package <name>`. Then verify:
+            - `pip install -r backend/requirements-dev.lock`
             - `pytest backend/tests/ -v`
             - `ruff check backend/` and `ruff format --check backend/`
-            - `pip-audit -r backend/requirements.txt` (confirm the bumped
+            - `pip-audit --disable-pip -r backend/requirements.lock` (confirm the bumped
               packages' vulnerabilities are actually gone; findings you
               intentionally left unbumped are expected to still show up)
 

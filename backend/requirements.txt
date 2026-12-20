@@ -1,3 +1,5 @@
+# Direct dependencies only. Run scripts/lock-backend.sh after editing this file,
+# because the image and CI install requirements.lock.
 fastapi==0.133.0
 uvicorn[standard]==0.31.1
 watchdog==4.0.1

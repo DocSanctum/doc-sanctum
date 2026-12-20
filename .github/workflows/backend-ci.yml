@@ -6,6 +6,7 @@ on:
       - 'backend/**'
       # The mermaid version test compares the backend pin with this lockfile.
       - 'frontend/package-lock.json'
+      - 'scripts/lock-backend.sh'
       - '.github/workflows/backend-ci.yml'
 
 concurrency:
@@ -13,6 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lockfile:
+    name: Lockfile Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install uv==0.11.21
+      # Locked versions are kept when they still fit, so a new release on PyPI
+      # does not fail this check. Only an edit without a relock does.
+      - name: Check that the lockfiles match the requirements
+        run: |
+          scripts/lock-backend.sh
+          git diff --exit-code --stat -- backend/requirements.lock backend/requirements-dev.lock
+
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
@@ -22,8 +39,8 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
-      - run: pip install -r backend/requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.lock
+      - run: pip install -r backend/requirements-dev.lock
       - name: ruff lint
         run: ruff check backend/
       - name: ruff format check
@@ -38,8 +55,8 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
-      - run: pip install -r backend/requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.lock
+      - run: pip install -r backend/requirements-dev.lock
       - name: mypy
         run: mypy backend/app --ignore-missing-imports
 
@@ -52,8 +69,8 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
-      - run: pip install -r backend/requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.lock
+      - run: pip install -r backend/requirements-dev.lock
       - name: pytest
         run: pytest backend/tests/ -v
 
@@ -83,5 +100,5 @@ jobs:
       # deps (starlette, mcp, chromadb, python-multipart) and fixing them
       # requires separate upgrade work, tracked outside this CI change.
       - name: pip-audit
-        run: pip-audit -r backend/requirements.txt
+        run: pip-audit --disable-pip -r backend/requirements.lock
         continue-on-error: true

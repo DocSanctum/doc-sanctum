@@ -202,12 +202,12 @@ Contributions are welcome — bug reports, fixes, and features alike. A few thin
    ./start.sh --dev
    ```
 
-   You only need `./start.sh --dev --build` again if you change a dependency (`requirements.txt`/`package.json`), since those are installed at image build time.
+   You only need `./start.sh --dev --build` again if you change a dependency (`requirements.txt`/`package.json`), since those are installed at image build time. After editing `backend/requirements.txt` or `backend/requirements-dev.txt`, run `scripts/lock-backend.sh` (needs [uv](https://docs.astral.sh/uv/)) and commit the updated lockfiles; add `--upgrade-package <name>` to upgrade an indirect dependency.
 
 2. Before opening a PR, run the checks CI runs. These are the same commands as `.github/workflows/backend-ci.yml` and `frontend-ci.yml`:
 
    ```bash
-   # Backend (from the repo root, with backend/requirements-dev.txt installed)
+   # Backend (from the repo root, with backend/requirements-dev.lock installed)
    ruff check backend/
    ruff format --check backend/
    mypy backend/app --ignore-missing-imports
