@@ -48,8 +48,8 @@ RUN update-ca-certificates
 ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 
 # certifi ships its own bundled roots and ignores the OS trust store above,
 # so extend it with the same corporate CA(s) for libraries (httpx) that rely on it.
