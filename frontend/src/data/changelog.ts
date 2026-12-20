@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 // Keep each change to one short line that a user can scan at a glance.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.7.0',
+    date: '2026-12-21',
+    changes: [
+      'Open several documents in tabs, in each pane',
+      'Open a document in a new tab from the tree with +',
+      'Tabs keep their reading position and survive a reload',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-11-26',
     changes: [
