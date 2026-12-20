@@ -48,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, nextTick } from 'vue'
+import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import { useClipboard } from '@vueuse/core'
@@ -60,17 +60,26 @@ import { useToc } from '../../composables/useToc'
 import { useViewerUrl } from '../../composables/useViewerUrl'
 import { useSearchReveal } from '../../composables/useSearchReveal'
 import { useSources } from '../../composables/useSources'
+import { usePanes } from '../../composables/usePanes'
 import { isExternalUrl, parseInternalDocLink, resolveDocPath } from '../../utils/docLinks'
 import { extractFrontMatter, toFrontMatterView } from '../../utils/frontMatter'
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeMarkdown'
+import { captureScroll, headingAtTop, restoreScroll } from '../../utils/scrollAnchor'
 import type { PaneId } from '../../types'
 import TableOfContents from './TableOfContents.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import ZoomLightbox from './ZoomLightbox.vue'
 
 const props = withDefaults(
-  defineProps<{ paneId: PaneId; sourceId: string; filePath: string; active?: boolean }>(),
-  { active: true }
+  defineProps<{
+    paneId: PaneId
+    tabId: number
+    sourceId: string
+    filePath: string
+    scrollContainer?: HTMLElement | null
+    active?: boolean
+  }>(),
+  { active: true, scrollContainer: null }
 )
 const emit = defineEmits<{ navigate: [path: string] }>()
 
@@ -80,7 +89,8 @@ const { fontSize, isTocCollapsed, lineNumbers } = useViewerSettings()
 const { theme } = useTheme()
 const { getHeadingId, setHeadingId, buildPermalink } = useViewerUrl()
 const { copy, isSupported: clipboardSupported } = useClipboard({ legacy: true, copiedDuring: 1500 })
-const { revealTarget, revealToken } = useSearchReveal()
+const { revealTarget, revealToken, clearReveal } = useSearchReveal()
+const { saveScroll, savedScroll } = usePanes()
 const { sourcesQuery } = useSources()
 
 const sourceRoot = computed(
@@ -232,14 +242,32 @@ function rewriteAnchors() {
 watch(rendered, () => nextTick(() => { renderMermaidBlocks(); rewriteAnchors() }))
 watch(theme, () => nextTick(() => renderMermaidBlocks()))
 
+// A slow request can finish after another document or tab took over, and it
+// must not touch the content or the address anymore.
+let latestLoad = 0
+let stopRestoring: (() => void) | null = null
+
+onBeforeUnmount(() => {
+  latestLoad++
+  stopRestoring?.()
+  if (!props.scrollContainer || !contentRef.value) return
+  const { sourceId, filePath } = props
+  saveScroll(props.tabId, { sourceId, filePath, ...captureScroll(props.scrollContainer, contentRef.value) })
+})
+
 async function load() {
   if (!props.sourceId || !props.filePath) return
+  const thisLoad = ++latestLoad
+  stopRestoring?.()
   loading.value = true
   fetchError.value = ''
   suppressHashSync = true
   try {
-    raw.value = await api.getFileContent(props.sourceId, props.filePath)
+    const content = await api.getFileContent(props.sourceId, props.filePath)
+    if (thisLoad !== latestLoad) return
+    raw.value = content
   } catch (e: any) {
+    if (thisLoad !== latestLoad) return
     fetchError.value = e.message ?? t('viewer.markdownViewer.notFound')
     pendingHeadingId = null
     loading.value = false
@@ -255,14 +283,27 @@ async function load() {
   // 되돌려버린다.
   loading.value = false
   await nextTick()
+  if (thisLoad !== latestLoad) return
   // 여러 패널이 동시에 열려 있을 때 URL 해시는 활성 패널 하나만 소유한다
   // (research.md #4) — 비활성 패널은 해시를 읽지도 쓰지도 않는다.
   const linkedHeading = pendingHeadingId
   pendingHeadingId = null
-  if (linkedHeading) scrollToHeadingInstant(linkedHeading)
-  else if (props.active) restoreScrollFromUrl()
-  await toc.refresh(linkedHeading ?? (props.active ? getHeadingId() : null))
-  if (linkedHeading && props.active) setHeadingId(linkedHeading)
+  const container = props.scrollContainer
+  const saved = linkedHeading || hasPendingReveal() ? null : savedScroll(props.tabId)
+  let restoredHeading: string | null = null
+  if (linkedHeading) {
+    scrollToHeadingInstant(linkedHeading)
+  } else if (saved && container && contentRef.value) {
+    stopRestoring = restoreScroll(container, contentRef.value, saved)
+    restoredHeading = headingAtTop(container, contentRef.value)
+  } else {
+    if (container) container.scrollTop = 0
+    if (props.active) restoreScrollFromUrl()
+  }
+  await toc.refresh(linkedHeading ?? (saved ? restoredHeading : props.active ? getHeadingId() : null))
+  if (thisLoad !== latestLoad) return
+  const currentHeading = linkedHeading ?? restoredHeading
+  if (currentHeading && props.active) setHeadingId(currentHeading)
   suppressHashSync = false
   // If the document was just opened by picking a search result (008-search),
   // apply any reveal signal that hasn't been handled yet — since load() is
@@ -322,17 +363,23 @@ function scrollToLine(lineNumber: number) {
   window.setTimeout(() => target?.classList.remove('search-match-flash'), 1200)
 }
 
-function tryApplyPendingReveal() {
-  if (!props.active) return
+function hasPendingReveal(): boolean {
   const target = revealTarget.value
-  if (!target) return
+  return props.active && target?.sourceId === props.sourceId && target.filePath === props.filePath
+}
+
+function tryApplyPendingReveal() {
+  const target = revealTarget.value
+  if (!target || !contentRef.value) return
   // Check whether the reveal signal is actually meant for the document this
   // pane is showing right now. Since the target carries sourceId/filePath,
   // this is safe to check regardless of whether load() is still in flight
   // (MarkdownViewer just mounting) or the same document was already open and
   // load() never re-ran.
-  if (target.sourceId !== props.sourceId || target.filePath !== props.filePath) return
+  if (!hasPendingReveal()) return
+  stopRestoring?.()
   scrollToLine(target.lineNumber)
+  clearReveal()
 }
 
 // immediate: reveal() may have already been called (and revealToken already

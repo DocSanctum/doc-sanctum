@@ -29,5 +29,10 @@ export function useSearchReveal() {
     revealToken.value++
   }
 
-  return { revealTarget, revealToken, reveal }
+  // A handled target must not move the reader again when the document is reopened.
+  function clearReveal() {
+    revealTarget.value = null
+  }
+
+  return { revealTarget, revealToken, reveal, clearReveal }
 }

@@ -45,6 +45,7 @@ export const ko: MessageSchema = {
       empty: 'MD 파일 없음',
     },
     treeNode: {
+      openInNewTab: '새 탭으로 열기',
       paneOpen: '패널 {paneId}에서 열림',
       paneOpenActive: '패널 {paneId}에서 열림 (활성)',
       indexError: {
@@ -104,6 +105,12 @@ export const ko: MessageSchema = {
       title: '목차',
       expand: '목차 펼치기',
       collapse: '목차 접기',
+    },
+    tabs: {
+      listLabel: '열린 문서',
+      empty: '새 탭',
+      add: '새 탭 열기',
+      close: '{name} 닫기',
     },
     pane: {
       changeColorTitle: '패널 {paneId} 색상 변경',

@@ -5,67 +5,74 @@
     @click="activate"
     @focusin="activate"
   >
-    <div class="viewer-pane-toolbar absolute top-2 right-2 z-10 flex items-center gap-1.5">
-      <button
-        type="button"
-        class="pane-toolbar-btn"
-        :disabled="!canGoBack(paneId)"
-        :title="t('viewer.pane.backTitle')"
-        @click.stop="goBack(paneId)"
-      >←</button>
-      <button
-        type="button"
-        class="pane-toolbar-btn"
-        :disabled="!canGoForward(paneId)"
-        :title="t('viewer.pane.forwardTitle')"
-        @click.stop="goForward(paneId)"
-      >→</button>
-      <span ref="colorPickerWrapperRef" class="relative inline-block">
+    <TabBar :pane-id="paneId">
+      <template #actions>
         <button
           type="button"
-          class="block w-2.5 h-2.5 rounded-full cursor-pointer"
-          :class="paneBgClass"
-          :title="t('viewer.pane.changeColorTitle', { paneId })"
-          @click.stop="showColorPicker = !showColorPicker"
-        />
-        <div v-if="showColorPicker" class="pane-color-picker absolute right-0 top-full mt-1.5 flex gap-1 p-1.5 rounded-lg shadow-lg" @click.stop>
+          class="pane-toolbar-btn"
+          :disabled="!canGoBack(paneId)"
+          :title="t('viewer.pane.backTitle')"
+          @click.stop="goBack(paneId)"
+        >←</button>
+        <button
+          type="button"
+          class="pane-toolbar-btn"
+          :disabled="!canGoForward(paneId)"
+          :title="t('viewer.pane.forwardTitle')"
+          @click.stop="goForward(paneId)"
+        >→</button>
+        <span ref="colorPickerWrapperRef" class="relative inline-block">
           <button
-            v-for="c in colorOptions"
-            :key="c"
             type="button"
-            class="w-4 h-4 rounded-full cursor-pointer"
-            :class="[paneColorClass(c, 'bg'), c === colorOf(paneId) ? 'pane-color-swatch-selected' : '']"
-            :title="c"
-            @click="selectColor(c)"
+            class="block w-2.5 h-2.5 rounded-full cursor-pointer"
+            :class="paneBgClass"
+            :title="t('viewer.pane.changeColorTitle', { paneId })"
+            @click.stop="showColorPicker = !showColorPicker"
           />
-        </div>
-      </span>
-      <button
-        v-if="showAddButton"
-        type="button"
-        class="pane-toolbar-btn"
-        :title="t('viewer.pane.splitViewTitle')"
-        @click.stop="addPane()"
-      >⧉ {{ t('viewer.pane.splitView') }}</button>
-      <button
-        v-if="showCloseButton"
-        type="button"
-        class="pane-toolbar-btn"
-        :title="t('viewer.pane.closeTitle')"
-        @click.stop="handleClose"
-      >✕</button>
-    </div>
-    <ReadingProgressBar v-if="pane.sourceId && pane.filePath" :container="() => scrollRef" :color="colorOf(paneId)" />
-    <div ref="scrollRef" class="viewer-pane-scroll flex-1 overflow-y-auto min-h-0">
-      <MarkdownViewer
-        v-if="pane.sourceId && pane.filePath"
-        :pane-id="paneId"
-        :source-id="pane.sourceId"
-        :file-path="pane.filePath"
-        :active="isActive"
-        @navigate="onNavigate"
-      />
-      <EmptyState v-else />
+          <div v-if="showColorPicker" class="pane-color-picker absolute right-0 top-full mt-1.5 flex gap-1 p-1.5 rounded-lg shadow-lg" @click.stop>
+            <button
+              v-for="c in colorOptions"
+              :key="c"
+              type="button"
+              class="w-4 h-4 rounded-full cursor-pointer"
+              :class="[paneColorClass(c, 'bg'), c === colorOf(paneId) ? 'pane-color-swatch-selected' : '']"
+              :title="c"
+              @click="selectColor(c)"
+            />
+          </div>
+        </span>
+        <button
+          v-if="showAddButton"
+          type="button"
+          class="pane-toolbar-btn"
+          :title="t('viewer.pane.splitViewTitle')"
+          @click.stop="addPane()"
+        >⧉ {{ t('viewer.pane.splitView') }}</button>
+        <button
+          v-if="showCloseButton"
+          type="button"
+          class="pane-toolbar-btn"
+          :title="t('viewer.pane.closeTitle')"
+          @click.stop="closePane(paneId)"
+        >✕</button>
+      </template>
+    </TabBar>
+    <div class="relative flex flex-col flex-1 min-h-0">
+      <ReadingProgressBar v-if="pane.sourceId && pane.filePath" :container="() => scrollRef" :color="colorOf(paneId)" />
+      <div ref="scrollRef" class="viewer-pane-scroll flex-1 overflow-y-auto min-h-0">
+        <MarkdownViewer
+          v-if="pane.sourceId && pane.filePath"
+          :key="pane.activeTabId"
+          :pane-id="paneId"
+          :tab-id="pane.activeTabId"
+          :scroll-container="scrollRef"
+          :source-id="pane.sourceId"
+          :file-path="pane.filePath"
+          :active="isActive"
+          @navigate="onNavigate"
+        />
+        <EmptyState v-else />
+      </div>
     </div>
   </div>
 </template>
@@ -79,6 +86,7 @@ import { usePanes, paneColorClass, PANE_COLOR_OPTIONS } from '../../composables/
 import MarkdownViewer from './MarkdownViewer.vue'
 import EmptyState from './EmptyState.vue'
 import ReadingProgressBar from './ReadingProgressBar.vue'
+import TabBar from './TabBar.vue'
 
 const props = defineProps<{ paneId: PaneId }>()
 
@@ -104,17 +112,7 @@ const isActive = computed(() => activePaneId.value === props.paneId)
 const paneBorderClass = computed(() => paneColorClass(colorOf(props.paneId), 'border'))
 const paneBgClass = computed(() => paneColorClass(colorOf(props.paneId), 'bg'))
 const showAddButton = computed(() => panes.value.length === 1 && canAddPane())
-// In split view, the button closes this pane entirely. With a single pane
-// (which can never be removed), it instead just clears the open document.
-const showCloseButton = computed(() => panes.value.length > 1 || !!(pane.value.sourceId && pane.value.filePath))
-
-function handleClose() {
-  if (panes.value.length > 1) {
-    closePane(props.paneId)
-  } else {
-    setPaneDocument(props.paneId, null, null)
-  }
-}
+const showCloseButton = computed(() => panes.value.length > 1)
 
 const scrollRef = ref<HTMLElement | null>(null)
 
