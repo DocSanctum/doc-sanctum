@@ -14,6 +14,9 @@
 #   .env — see .env.example) into the backend container read-only, so a local
 #   source on the Windows side of the filesystem — not just under the WSL2
 #   home directory — is reachable. See docker-compose.windows.yml for details.
+# --expose-vectorstore: also publishes the vector store on
+#   127.0.0.1:${VECTOR_STORE_HOST_PORT:-8001} for inspection. It is closed by
+#   default because Chroma has no authentication.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -23,6 +26,7 @@ MODE_STATE_FILE=".docker_last_mode"
 FORCE_BUILD=false
 DEV=false
 WINDOWS=false
+EXPOSE_VECTORSTORE=false
 
 for arg in "$@"; do
   case "$arg" in
@@ -35,9 +39,12 @@ for arg in "$@"; do
     --windows)
       WINDOWS=true
       ;;
+    --expose-vectorstore)
+      EXPOSE_VECTORSTORE=true
+      ;;
     *)
       echo "Unknown option: $arg" >&2
-      echo "Usage: $0 [--build] [--dev] [--windows]" >&2
+      echo "Usage: $0 [--build] [--dev] [--windows] [--expose-vectorstore]" >&2
       exit 1
       ;;
   esac
@@ -51,6 +58,9 @@ if $DEV; then
 fi
 if $WINDOWS; then
   COMPOSE_FILES+=(docker-compose.windows.yml)
+fi
+if $EXPOSE_VECTORSTORE; then
+  COMPOSE_FILES+=(docker-compose.vectorstore-port.yml)
 fi
 
 COMPOSE=(docker compose)

@@ -42,14 +42,13 @@ services:
     restart: "no"
 
   vectorstore:
-    image: chromadb/chroma:latest
+    # Pinned to the backend's chromadb client version (see requirements.txt).
+    image: chromadb/chroma:1.5.9
     depends_on:
       vectorstore-vacuum:
         condition: service_completed_successfully
-    ports:
-      # Host-facing port for local inspection only. Chroma has no auth and the
-      # backend reaches it over the compose network, so it stays on loopback.
-      - "127.0.0.1:${VECTOR_STORE_HOST_PORT:-8001}:8000"
+    # No host port: Chroma has no auth, and the backend reaches it over the
+    # compose network. docker-compose.vectorstore-port.yml opens one on demand.
     volumes:
       # chromadb/chroma persists to /data by default (see its startup log:
       # "Saving data to: /data") — the container's own /chroma/chroma path is

@@ -1,0 +1,6 @@
+# Opt-in host port for inspecting the vector store (start.sh --expose-vectorstore).
+# Chroma has no auth, so keep it on loopback and leave it off when not needed.
+services:
+  vectorstore:
+    ports:
+      - "127.0.0.1:${VECTOR_STORE_HOST_PORT:-8001}:8000"
