@@ -116,7 +116,9 @@ mkdir -p "$HOME/.cache/chroma"
 
 if $NEED_BUILD; then
   echo "Changes detected, rebuilding images..."
-  "${COMPOSE[@]}" up -d --build
+  # Recreate anonymous volumes too, so dev mode's /app/node_modules picks up
+  # the rebuilt image's packages instead of the previous container's copy.
+  "${COMPOSE[@]}" up -d --build --renew-anon-volumes
 else
   echo "No changes detected, starting with existing images. (force rebuild: $0 --build)"
   "${COMPOSE[@]}" up -d

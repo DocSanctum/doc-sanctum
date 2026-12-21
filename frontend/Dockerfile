@@ -19,8 +19,8 @@ RUN cat /tmp/corporate-certs/*.crt > /usr/local/share/corporate-ca-bundle.pem 2>
     touch /usr/local/share/corporate-ca-bundle.pem
 ENV NODE_EXTRA_CA_CERTS=/usr/local/share/corporate-ca-bundle.pem
 
-COPY package.json .
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 
 FROM dev AS build
