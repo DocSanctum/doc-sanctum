@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 // Keep each change to one short line that a user can scan at a glance.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    date: '2026-12-22',
+    changes: [
+      'Share links show a QR code for opening on a phone',
+      'The vector store is no longer reachable from host ports',
+    ],
+  },
+  {
     version: '1.7.0',
     date: '2026-12-21',
     changes: [
