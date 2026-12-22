@@ -11,6 +11,15 @@ vi.mock('../src/services/api', () => ({
   api: { getSources: vi.fn().mockResolvedValue([]), getFileContent: vi.fn(), getAssetUrl: vi.fn() },
 }))
 
+vi.mock('mermaid', () => ({
+  default: {
+    initialize: () => {},
+    run: async ({ nodes }: { nodes: HTMLElement[] }) => {
+      nodes[0].innerHTML = '<svg viewBox="0 0 1000 500"></svg>'
+    },
+  },
+}))
+
 // The viewer settings read localStorage on import, and jsdom may not provide it.
 vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
@@ -47,6 +56,30 @@ describe('MarkdownViewer in a tab', () => {
       global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
   }
+
+  it('shrinks a wide diagram to the pane and zooms it with the buttons', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800)
+    vi.mocked(api.getFileContent).mockResolvedValue('```mermaid\ngraph TD\n```\n')
+    wrapper = mountViewer()
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper!.find('.mermaid > svg').exists()).toBe(true))
+    await flushPromises()
+
+    const width = () => wrapper!.find<HTMLElement>('.mermaid').element.style.getPropertyValue('--diagram-width')
+    const percent = wrapper.find('[data-diagram-zoom="reset"]')
+    expect(width()).toBe('800px')
+    expect(percent.text()).toBe('80%')
+
+    await wrapper.find('[data-diagram-zoom="out"]').trigger('click')
+    expect(percent.text()).toBe('64%')
+    await percent.trigger('click')
+    expect(width()).toBe('1000px')
+    await wrapper.find('[data-diagram-zoom="fit"]').trigger('click')
+    expect(width()).toBe('800px')
+    // The fullscreen preview measures these, so zooming must not change them.
+    expect(wrapper.find('.mermaid > svg').attributes('width')).toBe('1000')
+    vi.restoreAllMocks()
+  })
 
   it('follows the heading in the address when nothing was saved', async () => {
     useViewerUrl().setHeadingId('two')

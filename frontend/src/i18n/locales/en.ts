@@ -122,6 +122,8 @@ export const en = {
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
       fit: 'Fit',
+      fitWidth: 'Fit width',
+      actualSize: 'Actual size (100%)',
     },
     markdown: {
       copyCode: 'Copy code',
