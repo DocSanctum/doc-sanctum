@@ -124,6 +124,8 @@ export const ko: MessageSchema = {
       zoomIn: '확대',
       zoomOut: '축소',
       fit: '화면 맞춤',
+      fitWidth: '폭 맞춤',
+      actualSize: '원본 크기 (100%)',
     },
     markdown: {
       copyCode: '코드 복사',

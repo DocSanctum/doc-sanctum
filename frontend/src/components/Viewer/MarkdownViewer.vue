@@ -51,7 +51,7 @@
 import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
-import { useClipboard } from '@vueuse/core'
+import { useClipboard, useResizeObserver } from '@vueuse/core'
 import { api } from '../../services/api'
 import { useMarkdown } from '../../composables/useMarkdown'
 import { useViewerSettings } from '../../composables/useViewerSettings'
@@ -64,6 +64,7 @@ import { usePanes } from '../../composables/usePanes'
 import { isExternalUrl, parseInternalDocLink, resolveDocPath } from '../../utils/docLinks'
 import { extractFrontMatter, toFrontMatterView } from '../../utils/frontMatter'
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeMarkdown'
+import { diagramScale, nextDiagramZoom, type DiagramZoom } from '../../utils/diagramZoom'
 import { captureScroll, headingAtTop, restoreScroll } from '../../utils/scrollAnchor'
 import type { PaneId } from '../../types'
 import TableOfContents from './TableOfContents.vue'
@@ -174,6 +175,8 @@ async function renderMermaidBlocks() {
       if (svg && viewBox?.length === 4) {
         svg.setAttribute('width', String(viewBox[2]))
         svg.setAttribute('height', String(viewBox[3]))
+        const block = el.closest<HTMLElement>('.mermaid-block')
+        if (block) applyDiagramZoom(block)
       }
     } catch {
       el.textContent = source
@@ -184,6 +187,45 @@ async function renderMermaidBlocks() {
     }
   }
 }
+
+// Keyed by block element, so a choice survives a theme re-render and is
+// dropped once the document is rendered again.
+const diagramZooms = new WeakMap<HTMLElement, DiagramZoom>()
+
+function currentDiagramScale(block: HTMLElement): number | null {
+  const scroller = block.querySelector<HTMLElement>('.mermaid-block-scroll')
+  const width = Number(block.querySelector('.mermaid > svg')?.getAttribute('width'))
+  if (!scroller || !width) return null
+  return diagramScale(diagramZooms.get(block) ?? 'auto', width, scroller.clientWidth)
+}
+
+// The size goes through a CSS variable, so the SVG keeps its native width
+// and height for the fullscreen preview to measure.
+function applyDiagramZoom(block: HTMLElement) {
+  const scale = currentDiagramScale(block)
+  const diagram = block.querySelector<HTMLElement>('.mermaid')
+  if (scale === null || !diagram) return
+  const width = Number(diagram.querySelector('svg')?.getAttribute('width'))
+  diagram.style.setProperty('--diagram-width', `${width * scale}px`)
+  const percent = block.querySelector('[data-diagram-zoom="reset"]')
+  if (percent) percent.textContent = `${Math.round(scale * 100)}%`
+}
+
+function changeDiagramZoom(block: HTMLElement, action: string | undefined) {
+  const scale = currentDiagramScale(block)
+  const next = scale === null ? null : nextDiagramZoom(action, scale)
+  const scroller = block.querySelector<HTMLElement>('.mermaid-block-scroll')
+  if (next === null || !scroller) return
+  // Whatever is in the middle of a scrolled diagram stays in the middle.
+  const center = (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth
+  diagramZooms.set(block, next)
+  applyDiagramZoom(block)
+  scroller.scrollLeft = center * scroller.scrollWidth - scroller.clientWidth / 2
+}
+
+useResizeObserver(contentRef, () => {
+  contentRef.value?.querySelectorAll<HTMLElement>('.mermaid-block').forEach(applyDiagramZoom)
+})
 
 // Fullscreen preview reuses the already-rendered SVG (outerHTML, not the
 // original mermaid source) so it doesn't need a second mermaid.run() call —
@@ -439,6 +481,14 @@ function handleClick(e: MouseEvent) {
     return
   }
 
+  const zoomBtn = target.closest<HTMLElement>('.mermaid-zoom-btn')
+  if (zoomBtn) {
+    e.preventDefault()
+    const block = zoomBtn.closest<HTMLElement>('.mermaid-block')
+    if (block) changeDiagramZoom(block, zoomBtn.dataset.diagramZoom)
+    return
+  }
+
   if (target instanceof HTMLImageElement && openImageLightbox(target)) {
     e.preventDefault()
     return
@@ -614,8 +664,9 @@ function handleClick(e: MouseEvent) {
    around just the diagram — not .mermaid-block itself — so
    .mermaid-block-actions (a non-scrolling sibling) stays pinned to the
    corner instead of panning away with the diagram on horizontal scroll. */
+/* The taller top padding keeps the buttons from covering the diagram. */
 .prose .mermaid-block {
-  padding: 1.5rem;
+  padding: 2.75rem 1.5rem 1.5rem;
   border-radius: 8px;
 }
 :root.dark .prose .mermaid-block { border: 1px solid #30363d; background: #161b22; }
@@ -656,8 +707,10 @@ function handleClick(e: MouseEvent) {
 .prose .mermaid-block .mermaid {
   margin: 0 auto;
 }
-.prose .mermaid-block .mermaid svg {
-  max-width: 100%;
+/* Mermaid sets an inline max-width, which would stop zooming in at 100%. */
+.prose .mermaid-block .mermaid > svg {
+  width: var(--diagram-width);
+  max-width: none !important;
   height: auto;
 }
 /* Until mermaid swaps in the SVG, the raw source is hidden behind a quiet
@@ -711,7 +764,8 @@ function handleClick(e: MouseEvent) {
 .prose .mermaid-block-actions .code-copy-btn {
   position: static;
 }
-.prose .mermaid-fullscreen-btn {
+.prose .mermaid-fullscreen-btn,
+.prose .mermaid-zoom-btn {
   font-size: 0.7rem;
   padding: 0.2rem 0.55rem;
   border-radius: 6px;
@@ -723,12 +777,23 @@ function handleClick(e: MouseEvent) {
   transition: opacity 0.15s ease;
 }
 .prose .code-block:hover .mermaid-fullscreen-btn,
+.prose .code-block:hover .mermaid-zoom-btn,
+.prose .mermaid-zoom-btn:focus-visible,
 .prose .mermaid-fullscreen-btn:focus-visible {
   opacity: 1;
 }
-.prose .mermaid-fullscreen-btn:hover {
+.prose .mermaid-fullscreen-btn:hover,
+.prose .mermaid-zoom-btn:hover {
   color: #3b82f6;
   border-color: #3b82f6;
+}
+.prose .mermaid-zoom-btn[data-diagram-zoom="reset"] {
+  min-width: 3.2rem;
+  font-variant-numeric: tabular-nums;
+}
+/* There is nothing to zoom until the diagram has been drawn. */
+.prose .mermaid-block:not(:has(.mermaid > svg)) .mermaid-zoom-btn {
+  display: none;
 }
 
 /* Language label in the corner; it gives way to the copy button on hover. */

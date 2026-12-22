@@ -94,6 +94,15 @@ md.renderer.rules.fence = (tokens, idx) => {
     const escaped = md.utils.escapeHtml(rawSource)
     const viewFullscreen = i18n.global.t('viewer.markdown.viewFullscreen')
     const fullscreenBtn = `<button type="button" class="mermaid-fullscreen-btn" aria-label="${viewFullscreen}" title="${viewFullscreen}">${viewFullscreen}</button>`
+    const zoomBtn = (action: string, label: string, text: string) =>
+      `<button type="button" class="mermaid-zoom-btn" data-diagram-zoom="${action}" aria-label="${label}" title="${label}">${text}</button>`
+    const fitWidth = i18n.global.t('viewer.zoom.fitWidth')
+    const zoomBtns = [
+      zoomBtn('out', i18n.global.t('viewer.zoom.zoomOut'), '−'),
+      zoomBtn('reset', i18n.global.t('viewer.zoom.actualSize'), '100%'),
+      zoomBtn('in', i18n.global.t('viewer.zoom.zoomIn'), '+'),
+      zoomBtn('fit', fitWidth, fitWidth),
+    ].join('')
     // Both buttons share one flex wrapper (instead of each being
     // independently absolutely-positioned like a lone .code-copy-btn is for
     // plain code blocks) so they space themselves out regardless of label
@@ -108,7 +117,7 @@ md.renderer.rules.fence = (tokens, idx) => {
     // The loading label is shown by CSS in place of the raw source until
     // mermaid replaces it with an SVG.
     const renderingLabel = md.utils.escapeHtml(i18n.global.t('viewer.markdown.renderingDiagram'))
-    return `<div class="code-block mermaid-block"${dataLineAttr}><div class="mermaid-block-actions">${copyBtn}${fullscreenBtn}</div><code hidden>${escaped}</code><div class="mermaid-block-scroll"><div class="mermaid" data-loading-label="${renderingLabel}">${escaped}</div></div></div>`
+    return `<div class="code-block mermaid-block"${dataLineAttr}><div class="mermaid-block-actions">${zoomBtns}${copyBtn}${fullscreenBtn}</div><code hidden>${escaped}</code><div class="mermaid-block-scroll"><div class="mermaid" data-loading-label="${renderingLabel}">${escaped}</div></div></div>`
   }
 
   // Use rawSource (trailing "\n" already stripped), not token.content — hljs
