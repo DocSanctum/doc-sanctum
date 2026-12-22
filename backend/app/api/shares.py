@@ -336,14 +336,35 @@ async def view_share_asset(token: str, path: str, request: Request) -> Response:
 
 # The image keeps the bundle outside /app, which dev mode bind-mounts over.
 _MERMAID_FILE = Path("/opt/mermaid/mermaid.min.js")
-# Runs after the bundle: draws every diagram, following the reader's theme.
-_MERMAID_INIT = b"""
-;(function () {
+# The same colors as the app viewer; a test keeps the two copies equal.
+_MERMAID_THEME_FILE = (
+    Path(__file__).resolve().parent.parent / "static" / "mermaidTheme.json"
+)
+# Runs after the bundle: draws every diagram in the reader's color scheme.
+# A diagram that names its own theme keeps it instead of the page colors.
+_MERMAID_INIT = """
+;(async function () {
   var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default" });
-  mermaid.run({ querySelector: "pre.mermaid" });
+  var body = getComputedStyle(document.body);
+  var background = body.backgroundColor;
+  var base = { startOnLoad: false, securityLevel: "strict" };
+  var colors = Object.assign({}, __PALETTES__[dark ? "dark" : "light"], {
+    fontFamily: body.fontFamily, background: background, edgeLabelBackground: background
+  });
+  var themed = Object.assign({ theme: "base", fontFamily: body.fontFamily, themeVariables: colors }, base);
+  var plain = Object.assign({ theme: dark ? "dark" : "default" }, base);
+  // Must come before the first await, or mermaid draws by itself on page load.
+  mermaid.initialize(themed);
+  // Labels are measured while drawing, so the page font has to be ready.
+  var timeout = new Promise(function (resolve) { setTimeout(resolve, 3000); });
+  await Promise.race([document.fonts.load("16px 'Pretendard Variable'").catch(function () {}), timeout]);
+  for (var node of document.querySelectorAll("pre.mermaid")) {
+    var own = await mermaid.parse(node.textContent, { suppressErrors: true });
+    mermaid.initialize(own && own.config.theme ? plain : themed);
+    await mermaid.run({ nodes: [node], suppressErrors: true });
+  }
 })();
-"""
+""".replace("__PALETTES__", _MERMAID_THEME_FILE.read_text(encoding="utf-8").strip())
 
 _FONT_FILE = (
     Path(__file__).resolve().parent.parent
@@ -379,5 +400,5 @@ async def view_share_mermaid(token: str, request: Request) -> Response:
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=86400",
     }
-    body = _MERMAID_FILE.read_bytes() + _MERMAID_INIT
+    body = _MERMAID_FILE.read_bytes() + _MERMAID_INIT.encode()
     return Response(content=body, media_type="text/javascript", headers=headers)

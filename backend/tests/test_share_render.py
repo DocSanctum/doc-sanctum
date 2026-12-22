@@ -166,3 +166,10 @@ def test_mermaid_version_matches_the_frontend():
     lock = json.loads((root / "frontend" / "package-lock.json").read_text())
     assert pinned is not None
     assert pinned.group(1) == lock["packages"]["node_modules/mermaid"]["version"]
+
+
+def test_mermaid_colors_match_the_frontend():
+    root = Path(__file__).resolve().parents[2]
+    shared = root / "backend" / "app" / "static" / "mermaidTheme.json"
+    viewer = root / "frontend" / "src" / "data" / "mermaidTheme.json"
+    assert json.loads(shared.read_text()) == json.loads(viewer.read_text())
