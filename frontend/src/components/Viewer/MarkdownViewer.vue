@@ -65,6 +65,7 @@ import { isExternalUrl, parseInternalDocLink, resolveDocPath } from '../../utils
 import { extractFrontMatter, toFrontMatterView } from '../../utils/frontMatter'
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeMarkdown'
 import { diagramScale, nextDiagramZoom, type DiagramZoom } from '../../utils/diagramZoom'
+import { mermaidConfig } from '../../utils/mermaidTheme'
 import { captureScroll, headingAtTop, restoreScroll } from '../../utils/scrollAnchor'
 import type { PaneId } from '../../types'
 import TableOfContents from './TableOfContents.vue'
@@ -142,11 +143,8 @@ async function renderMermaidBlocks() {
   const blocks = Array.from(contentRef.value.querySelectorAll<HTMLElement>('.mermaid-block .mermaid'))
   if (blocks.length === 0) return
   if (!mermaid) mermaid = (await import('mermaid')).default
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    theme: theme.value === 'light' ? 'default' : 'dark',
-  })
+  const dark = theme.value !== 'light'
+  const { fontFamily } = getComputedStyle(document.body)
   for (const el of blocks) {
     // The hidden <code> sibling always holds the original source, so a
     // previous run's SVG output can be discarded and re-parsed from scratch
@@ -161,6 +159,8 @@ async function renderMermaidBlocks() {
     el.classList.remove('mermaid-error')
     el.textContent = source
     try {
+      const own = await mermaid.parse(source, { suppressErrors: true })
+      mermaid.initialize(mermaidConfig(dark, fontFamily, Boolean(own && own.config.theme)))
       await mermaid.run({ nodes: [el] })
       // mermaid defaults every diagram type to useMaxWidth: true, which sets
       // width="100%" on the SVG so it shrinks (text included) to fit a

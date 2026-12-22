@@ -14,6 +14,7 @@ vi.mock('../src/services/api', () => ({
 vi.mock('mermaid', () => ({
   default: {
     initialize: () => {},
+    parse: async () => ({ diagramType: 'flowchart', config: {} }),
     run: async ({ nodes }: { nodes: HTMLElement[] }) => {
       nodes[0].innerHTML = '<svg viewBox="0 0 1000 500"></svg>'
     },
