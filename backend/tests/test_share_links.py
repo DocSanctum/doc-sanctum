@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 from urllib.parse import quote
@@ -106,6 +107,33 @@ async def test_teammate_opens_shared_markdown_without_mcp_token(env):
     assert listed[0]["last_accessed_at"] is not None
     assert listed[0]["label"] == "for Alex"
     assert listed[0]["available"] is True
+
+
+@pytest.mark.asyncio
+async def test_new_share_tokens_are_short_and_easy_to_type(env):
+    client, _docs = env
+    tokens = [(await _create(client, "team/plan.md"))["token"] for _ in range(20)]
+    assert len(set(tokens)) == len(tokens)
+    for token in tokens:
+        assert re.fullmatch(r"[A-Za-z0-9]{12}", token)
+        assert not set(token) & set("0O1lI")
+
+
+@pytest.mark.asyncio
+async def test_long_tokens_from_older_versions_still_open(env):
+    client, _docs = env
+    old_token = "Xk3v9QbT_a7LmP2-wRz8NcYd4HfJs6Ge"
+    link = await _create(client, "team/plan.md")
+    async with database_module.async_session_factory() as session:
+        await session.execute(
+            text("UPDATE share_link SET token = :t WHERE id = :id"),
+            {"t": old_token, "id": link["id"]},
+        )
+        await session.commit()
+    async with client(REMOTE) as c:
+        res = await c.get(f"/share/{old_token}")
+    assert res.status_code == 200
+    assert "<strong>team</strong>" in res.text
 
 
 @pytest.mark.asyncio
