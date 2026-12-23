@@ -129,6 +129,8 @@ export const en = {
       copyCode: 'Copy code',
       mermaidError: 'Mermaid diagram error',
       viewFullscreen: 'Fullscreen',
+      saveDiagram: 'Save diagram',
+      saveFailed: 'Save failed',
       properties: 'Properties ({count})',
       exitFullscreen: 'Close fullscreen',
       renderingDiagram: 'Rendering diagram…',

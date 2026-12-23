@@ -131,6 +131,8 @@ export const ko: MessageSchema = {
       copyCode: '코드 복사',
       mermaidError: 'Mermaid 다이어그램 오류',
       viewFullscreen: '전체화면',
+      saveDiagram: '다이어그램 저장',
+      saveFailed: '저장 실패',
       properties: '속성 ({count})',
       exitFullscreen: '전체화면 닫기',
       renderingDiagram: '다이어그램 렌더링 중…',
