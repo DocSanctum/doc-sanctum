@@ -51,6 +51,11 @@ viewer_router = APIRouter(tags=["share-viewer"])
 
 BASE_URL_SETTING_KEY = "share_base_url"
 
+# Letters and digits that are easy to tell apart when a link is typed by hand.
+_TOKEN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+# The token is the only credential, so 12 characters keep about 70 random bits.
+_TOKEN_LENGTH = 12
+
 
 class ShareLink(BaseModel):
     id: str
@@ -82,6 +87,10 @@ class ShareSettings(BaseModel):
 
 class ShareSettingsPatch(BaseModel):
     base_url: str = Field(max_length=500)
+
+
+def _new_share_token() -> str:
+    return "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(_TOKEN_LENGTH))
 
 
 def _now() -> str:
@@ -175,7 +184,7 @@ async def create_share(
         raise HTTPException(status_code=422, detail="Unsupported document type")
     row = {
         "id": str(uuid.uuid4()),
-        "token": secrets.token_urlsafe(24),
+        "token": _new_share_token(),
         "source_id": source.id,
         "path": body.path,
         "label": (body.label or "").strip() or None,
