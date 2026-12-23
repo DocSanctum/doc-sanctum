@@ -12,6 +12,9 @@ from typing import Literal
 Locale = Literal["en", "ko"]
 DEFAULT_LOCALE: Locale = "en"
 
+# Texts the diagram script needs in the browser.
+DIAGRAM_LABELS = ("enlarge", "zoom_in", "zoom_out", "fit", "close")
+
 MESSAGES: dict[Locale, dict[str, str]] = {
     "en": {
         "badge": "Read-only · DocSanctum",
@@ -26,6 +29,11 @@ MESSAGES: dict[Locale, dict[str, str]] = {
         "gone": "The shared document is no longer available.",
         "fetch_failed": "The document could not be fetched right now.",
         "decode_failed": "The shared document could not be decoded.",
+        "enlarge": "Enlarge",
+        "zoom_in": "Zoom in",
+        "zoom_out": "Zoom out",
+        "fit": "Fit",
+        "close": "Close",
     },
     "ko": {
         "badge": "읽기 전용 · DocSanctum",
@@ -40,6 +48,11 @@ MESSAGES: dict[Locale, dict[str, str]] = {
         "gone": "공유된 문서를 더 이상 찾을 수 없습니다.",
         "fetch_failed": "지금은 문서를 가져올 수 없어요. 잠시 후 다시 시도해 주세요.",
         "decode_failed": "공유된 문서를 읽을 수 없습니다.",
+        "enlarge": "크게 보기",
+        "zoom_in": "확대",
+        "zoom_out": "축소",
+        "fit": "화면 맞춤",
+        "close": "닫기",
     },
 }
 

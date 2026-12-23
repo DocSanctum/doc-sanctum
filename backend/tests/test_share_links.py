@@ -362,9 +362,11 @@ async def test_diagram_pages_load_the_bundled_mermaid_script(
     assert script.text.startswith("window.mermaid = {};")
     assert 'securityLevel: "strict"' in script.text
     assert "__PALETTES__" not in script.text
+    assert "__LABELS__" not in script.text
+    assert "Enlarge" in script.text and "크게 보기" in script.text
     assert "primaryBorderColor" in script.text
     # Waiting first would let mermaid draw by itself with its stock colors.
-    assert script.text.index("mermaid.initialize(") < script.text.index("await ")
+    assert script.text.index("mermaid.initialize(") < script.text.index("  await ")
     assert "<script" not in plain_page.text
     assert "script-src" not in plain_page.headers["content-security-policy"]
     assert bogus.status_code == 404
