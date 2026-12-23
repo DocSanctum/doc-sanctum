@@ -172,6 +172,25 @@ td code, th code { white-space:nowrap; }
 summary.markdown-alert-title { cursor:pointer; }
 .markdown-alert-tip { --alert:#16a34a; } .markdown-alert-important { --alert:#9333ea; }
 pre.mermaid { background:none; padding:0; text-align:center; }
+pre.mermaid svg { cursor:zoom-in; }
+.diagram-open { display:block; margin:-.6em 0 1.4em auto; padding:4px 12px; font:inherit;
+  font-size:13px; color:var(--muted); background:none; border:1px solid var(--border);
+  border-radius:999px; cursor:pointer; }
+.diagram-open:hover { color:var(--fg); }
+.diagram-dialog { width:100vw; height:100vh; height:100dvh; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; background:var(--bg); color:var(--fg); }
+.diagram-view { width:100%; height:100%; overflow:auto; display:flex; padding:16px;
+  cursor:grab; user-select:none; }
+.diagram-view:active { cursor:grabbing; }
+.diagram-view svg { flex:none; margin:auto; }
+.diagram-bar { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom));
+  transform:translateX(-50%); display:flex; align-items:center; padding:4px; font-size:14px;
+  white-space:nowrap; background:var(--bg); border:1px solid var(--border);
+  border-radius:999px; box-shadow:0 4px 16px rgba(0,0,0,.2); }
+.diagram-bar button { min-width:44px; height:40px; padding:0 12px; font:inherit; color:inherit;
+  background:none; border:0; border-radius:999px; cursor:pointer; }
+.diagram-bar button:hover { background:var(--code-bg); }
+.diagram-bar span { min-width:3.2em; text-align:center; font-variant-numeric:tabular-nums; }
 .markdown-alert-warning { --alert:#ca8a04; } .markdown-alert-caution { --alert:#dc2626; }
 html { scroll-behavior:smooth; }
 h1,h2,h3,h4,h5,h6 { scroll-margin-top:72px; }
@@ -199,7 +218,7 @@ h4:hover .header-anchor, .header-anchor:focus { opacity:1; }
   .toc-inline { display:none; }
 }
 @media print { .bar { position:static; } .table-wrap { overflow:visible; }
-  .toc { display:none; } }
+  .toc, .diagram-open { display:none; } }
 """
 
 

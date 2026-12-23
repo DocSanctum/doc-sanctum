@@ -8,6 +8,7 @@ token itself is the credential.
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import uuid
@@ -33,7 +34,7 @@ from ..services.document_access import (
 )
 from ..services.document_cache import get_cached
 from ..services.document_formats import is_supported
-from ..services.share_i18n import Locale, pick_locale, t
+from ..services.share_i18n import DIAGRAM_LABELS, MESSAGES, Locale, pick_locale, t
 from ..services.share_render import (
     SECURITY_HEADERS,
     has_mermaid,
@@ -336,42 +337,25 @@ async def view_share_asset(token: str, path: str, request: Request) -> Response:
 
 # The image keeps the bundle outside /app, which dev mode bind-mounts over.
 _MERMAID_FILE = Path("/opt/mermaid/mermaid.min.js")
-# The same colors as the app viewer; a test keeps the two copies equal.
-_MERMAID_THEME_FILE = (
-    Path(__file__).resolve().parent.parent / "static" / "mermaidTheme.json"
-)
-# Runs after the bundle: draws every diagram in the reader's color scheme.
-# A diagram that names its own theme keeps it instead of the page colors.
-_MERMAID_INIT = """
-;(async function () {
-  var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  var body = getComputedStyle(document.body);
-  var background = body.backgroundColor;
-  var base = { startOnLoad: false, securityLevel: "strict" };
-  var colors = Object.assign({}, __PALETTES__[dark ? "dark" : "light"], {
-    fontFamily: body.fontFamily, background: background, edgeLabelBackground: background
-  });
-  var themed = Object.assign({ theme: "base", fontFamily: body.fontFamily, themeVariables: colors }, base);
-  var plain = Object.assign({ theme: dark ? "dark" : "default" }, base);
-  // Must come before the first await, or mermaid draws by itself on page load.
-  mermaid.initialize(themed);
-  // Labels are measured while drawing, so the page font has to be ready.
-  var timeout = new Promise(function (resolve) { setTimeout(resolve, 3000); });
-  await Promise.race([document.fonts.load("16px 'Pretendard Variable'").catch(function () {}), timeout]);
-  for (var node of document.querySelectorAll("pre.mermaid")) {
-    var own = await mermaid.parse(node.textContent, { suppressErrors: true });
-    mermaid.initialize(own && own.config.theme ? plain : themed);
-    await mermaid.run({ nodes: [node], suppressErrors: true });
-  }
-})();
-""".replace("__PALETTES__", _MERMAID_THEME_FILE.read_text(encoding="utf-8").strip())
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
-_FONT_FILE = (
-    Path(__file__).resolve().parent.parent
-    / "static"
-    / "fonts"
-    / "PretendardVariable.woff2"
-)
+
+def _diagram_script() -> str:
+    """The code that runs after the bundle, with its colors and texts filled in."""
+    # The same colors as the app viewer; a test keeps the two copies equal.
+    palettes = (_STATIC_DIR / "mermaidTheme.json").read_text(encoding="utf-8")
+    labels = {
+        locale: {key: t(locale, key) for key in DIAGRAM_LABELS} for locale in MESSAGES
+    }
+    script = (_STATIC_DIR / "shareDiagrams.js").read_text(encoding="utf-8")
+    return script.replace("__PALETTES__", palettes.strip()).replace(
+        "__LABELS__", json.dumps(labels, ensure_ascii=False)
+    )
+
+
+_MERMAID_INIT = _diagram_script()
+
+_FONT_FILE = _STATIC_DIR / "fonts" / "PretendardVariable.woff2"
 
 
 @viewer_router.get("/share/{token}/font", response_model=None)
