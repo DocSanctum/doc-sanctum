@@ -42,6 +42,15 @@
           </div>
         </span>
         <button
+          v-if="pane.filePath"
+          type="button"
+          class="pane-toolbar-btn"
+          :aria-pressed="inZen"
+          :aria-label="zenTitle"
+          :title="zenTitle"
+          @click.stop="onZenClick"
+        >⛶</button>
+        <button
           v-if="showAddButton"
           type="button"
           class="pane-toolbar-btn"
@@ -59,7 +68,7 @@
     </TabBar>
     <div class="relative flex flex-col flex-1 min-h-0">
       <ReadingProgressBar v-if="pane.sourceId && pane.filePath" :container="() => scrollRef" :color="colorOf(paneId)" />
-      <div ref="scrollRef" class="viewer-pane-scroll flex-1 overflow-y-auto min-h-0">
+      <div ref="scrollRef" class="viewer-pane-scroll flex-1 overflow-y-auto min-h-0 outline-none" :tabindex="inZen ? -1 : undefined">
         <MarkdownViewer
           v-if="pane.sourceId && pane.filePath"
           :key="pane.activeTabId"
@@ -78,11 +87,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
 import type { PaneColor, PaneId } from '../../types'
 import { usePanes, paneColorClass, PANE_COLOR_OPTIONS } from '../../composables/usePanes'
+import { useZenMode, ZEN_SHORTCUT_LABEL } from '../../composables/useZenMode'
 import MarkdownViewer from './MarkdownViewer.vue'
 import EmptyState from './EmptyState.vue'
 import ReadingProgressBar from './ReadingProgressBar.vue'
@@ -111,10 +121,23 @@ const pane = computed(() => panes.value.find((p) => p.id === props.paneId)!)
 const isActive = computed(() => activePaneId.value === props.paneId)
 const paneBorderClass = computed(() => paneColorClass(colorOf(props.paneId), 'border'))
 const paneBgClass = computed(() => paneColorClass(colorOf(props.paneId), 'bg'))
-const showAddButton = computed(() => panes.value.length === 1 && canAddPane())
-const showCloseButton = computed(() => panes.value.length > 1)
+const { toggleZen, isZenPane } = useZenMode()
+const inZen = computed(() => isZenPane(props.paneId))
+const zenTitle = computed(() => inZen.value
+  ? t('viewer.pane.exitZenTitle')
+  : t('viewer.pane.zenTitle', { shortcut: ZEN_SHORTCUT_LABEL }))
+const showAddButton = computed(() => !inZen.value && panes.value.length === 1 && canAddPane())
+const showCloseButton = computed(() => !inZen.value && panes.value.length > 1)
 
 const scrollRef = ref<HTMLElement | null>(null)
+
+// Focus moves to the document, so the arrow and page keys scroll it right away.
+watch(inZen, (on) => { if (on) scrollRef.value?.focus({ preventScroll: true }) }, { flush: 'post' })
+
+function onZenClick() {
+  activate()
+  toggleZen()
+}
 
 const colorOptions = PANE_COLOR_OPTIONS
 const showColorPicker = ref(false)

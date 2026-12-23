@@ -9,6 +9,7 @@
       class="flex flex-col border-r border-gray-200 dark:border-gray-700 shrink-0 relative bg-white dark:bg-gray-900"
       :class="{ 'transition-[width] duration-150 ease-in-out': !dragging }"
       :style="{ width: (sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth) + 'px' }"
+      :inert="zen"
     >
       <div
         class="flex border-b border-gray-200 dark:border-gray-700"
@@ -100,8 +101,12 @@
           <div
             class="flex flex-col min-w-[18rem]"
             :style="{ flexBasis: paneFlexBasis(i), flexGrow: 0, flexShrink: 0 }"
+            :inert="zen && !isZenPane(pane.id)"
           >
-            <ViewerPane :pane-id="pane.id" />
+            <!-- The pane is lifted in place, so its document is not loaded again. -->
+            <div class="h-full" :class="{ 'zen-pane bg-gray-50 dark:bg-gray-900': isZenPane(pane.id) }">
+              <ViewerPane :pane-id="pane.id" />
+            </div>
           </div>
           <div
             v-if="i === 0 && panes.length === 2"
@@ -111,6 +116,10 @@
         </template>
       </template>
     </main>
+
+    <Transition name="zen-fade">
+      <div v-if="zen" class="zen-backdrop" data-testid="zen-backdrop" @click="exitZen" />
+    </Transition>
 
     <CommandPalette />
 
@@ -133,7 +142,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onKeyStroke } from '@vueuse/core'
+import { onKeyStroke, useEventListener } from '@vueuse/core'
 import SourceList from './components/Sidebar/SourceList.vue'
 import FileTree from './components/Sidebar/FileTree.vue'
 import AddSourceModal from './components/Sidebar/AddSourceModal.vue'
@@ -147,6 +156,7 @@ import { api } from './services/api'
 import { useSources } from './composables/useSources'
 import { usePanes } from './composables/usePanes'
 import { useTreeReveal } from './composables/useTreeReveal'
+import { isZenShortcut, useZenMode } from './composables/useZenMode'
 import { useSearch, searchShortcutLabel } from './composables/useSearch'
 
 const { t } = useI18n()
@@ -154,6 +164,7 @@ const { sourcesQuery, remove } = useSources()
 const { panes, activePaneId, openInActivePane, openInNewTab, clearSource } = usePanes()
 const { reveal } = useTreeReveal()
 const search = useSearch()
+const { zen, hasDocument, toggleZen, exitZen, isZenPane } = useZenMode()
 
 const showAdd = ref(false)
 const pendingDeleteId = ref<string | null>(null)
@@ -177,7 +188,24 @@ function toggleSettings() {
 function closeSettings() {
   if (view.value !== 'viewer') view.value = 'viewer'
 }
-onKeyStroke('Escape', closeSettings)
+onKeyStroke('Escape', () => {
+  if (!zen.value) closeSettings()
+  else if (!isDialogOpen()) exitZen()
+})
+
+// An open dialog sits above zen mode, so it gets the keys first.
+function isDialogOpen(): boolean {
+  return search.isOpen.value || !!document.querySelector('[aria-modal="true"]')
+}
+
+useEventListener(window, 'keydown', (e) => {
+  if (!isZenShortcut(e) || view.value !== 'viewer' || isDialogOpen()) return
+  e.preventDefault()
+  toggleZen()
+})
+
+// An empty tab needs the file tree, which zen mode covers.
+watch(hasDocument, (has) => { if (!has) exitZen() })
 
 // 좌측 트리는 화면에 하나만 존재하며(스펙 Assumptions), 기본적으로는 사용자가
 // 사이드바에서 직접 선택한 소스를 기준으로 표시된다. 최초 로드 시에는 패널 1의
@@ -293,3 +321,37 @@ async function refreshSource(id: string) {
   await api.refreshSource(id)
 }
 </script>
+
+<style scoped>
+/* Both layers stay below the dialogs, which use z-index 50 and up. */
+.zen-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(var(--ds-gray-900) / 0.35);
+  backdrop-filter: blur(8px);
+}
+.zen-pane {
+  position: fixed;
+  inset: 1.5rem 0;
+  z-index: 41;
+  width: min(80rem, 100vw - 10rem);
+  height: auto;
+  margin-inline: auto;
+  border-radius: 0.5rem;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 767px) {
+  .zen-pane {
+    width: calc(100vw - 2rem);
+  }
+}
+.zen-fade-enter-active,
+.zen-fade-leave-active {
+  transition: opacity 0.15s ease;
+}
+.zen-fade-enter-from,
+.zen-fade-leave-to {
+  opacity: 0;
+}
+</style>

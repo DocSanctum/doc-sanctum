@@ -61,6 +61,7 @@ import { useViewerUrl } from '../../composables/useViewerUrl'
 import { useSearchReveal } from '../../composables/useSearchReveal'
 import { useSources } from '../../composables/useSources'
 import { usePanes } from '../../composables/usePanes'
+import { useZenMode } from '../../composables/useZenMode'
 import { isExternalUrl, parseInternalDocLink, resolveDocPath } from '../../utils/docLinks'
 import { extractFrontMatter, toFrontMatterView } from '../../utils/frontMatter'
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeMarkdown'
@@ -95,6 +96,7 @@ const { getHeadingId, setHeadingId, buildPermalink } = useViewerUrl()
 const { copy, isSupported: clipboardSupported } = useClipboard({ legacy: true, copiedDuring: 1500 })
 const { revealTarget, revealToken, clearReveal } = useSearchReveal()
 const { saveScroll, savedScroll } = usePanes()
+const { isZenPane } = useZenMode()
 const { sourcesQuery } = useSources()
 
 const sourceRoot = computed(
@@ -296,6 +298,19 @@ onBeforeUnmount(() => {
   const { sourceId, filePath } = props
   saveScroll(props.tabId, { sourceId, filePath, ...captureScroll(props.scrollContainer, contentRef.value) })
 })
+
+// Zen mode changes the text width, so the reading position is taken before
+// the layout changes (hence the sync flush) and put back afterwards.
+watch(() => isZenPane(props.paneId), async () => {
+  const container = props.scrollContainer
+  if (!container || !contentRef.value) return
+  const loadId = latestLoad
+  stopRestoring?.()
+  const anchor = captureScroll(container, contentRef.value)
+  await nextTick()
+  if (loadId !== latestLoad || !contentRef.value) return
+  stopRestoring = restoreScroll(container, contentRef.value, anchor)
+}, { flush: 'sync' })
 
 async function load() {
   if (!props.sourceId || !props.filePath) return

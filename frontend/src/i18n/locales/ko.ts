@@ -119,6 +119,8 @@ export const ko: MessageSchema = {
       closeTitle: '패널 닫기',
       backTitle: '이전 문서로',
       forwardTitle: '다음 문서로',
+      zenTitle: '집중 모드 ({shortcut})',
+      exitZenTitle: '집중 모드 끝내기 (Esc)',
     },
     zoom: {
       zoomIn: '확대',

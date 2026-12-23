@@ -117,6 +117,8 @@ export const en = {
       closeTitle: 'Close pane',
       backTitle: 'Go to previous document',
       forwardTitle: 'Go to next document',
+      zenTitle: 'Zen mode ({shortcut})',
+      exitZenTitle: 'Exit zen mode (Esc)',
     },
     zoom: {
       zoomIn: 'Zoom in',
