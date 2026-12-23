@@ -103,6 +103,9 @@ md.renderer.rules.fence = (tokens, idx) => {
       zoomBtn('in', i18n.global.t('viewer.zoom.zoomIn'), '+'),
       zoomBtn('fit', fitWidth, fitWidth),
     ].join('')
+    const saveDiagram = i18n.global.t('viewer.markdown.saveDiagram')
+    const saveMenu = `<details class="mermaid-save"><summary class="mermaid-save-btn" title="${saveDiagram}">${i18n.global.t('common.save')}</summary>`
+      + '<div class="mermaid-save-menu"><button type="button" data-diagram-save="png">PNG</button><button type="button" data-diagram-save="svg">SVG</button></div></details>'
     // Both buttons share one flex wrapper (instead of each being
     // independently absolutely-positioned like a lone .code-copy-btn is for
     // plain code blocks) so they space themselves out regardless of label
@@ -117,7 +120,7 @@ md.renderer.rules.fence = (tokens, idx) => {
     // The loading label is shown by CSS in place of the raw source until
     // mermaid replaces it with an SVG.
     const renderingLabel = md.utils.escapeHtml(i18n.global.t('viewer.markdown.renderingDiagram'))
-    return `<div class="code-block mermaid-block"${dataLineAttr}><div class="mermaid-block-actions">${zoomBtns}${copyBtn}${fullscreenBtn}</div><code hidden>${escaped}</code><div class="mermaid-block-scroll"><div class="mermaid" data-loading-label="${renderingLabel}">${escaped}</div></div></div>`
+    return `<div class="code-block mermaid-block"${dataLineAttr}><div class="mermaid-block-actions">${zoomBtns}${copyBtn}${saveMenu}${fullscreenBtn}</div><code hidden>${escaped}</code><div class="mermaid-block-scroll"><div class="mermaid" data-loading-label="${renderingLabel}">${escaped}</div></div></div>`
   }
 
   // Use rawSource (trailing "\n" already stripped), not token.content — hljs

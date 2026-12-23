@@ -51,7 +51,7 @@
 import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
-import { useClipboard, useResizeObserver } from '@vueuse/core'
+import { useClipboard, useEventListener, useResizeObserver } from '@vueuse/core'
 import { api } from '../../services/api'
 import { useMarkdown } from '../../composables/useMarkdown'
 import { useViewerSettings } from '../../composables/useViewerSettings'
@@ -66,6 +66,8 @@ import { extractFrontMatter, toFrontMatterView } from '../../utils/frontMatter'
 import { sanitizeMarkdownHtml } from '../../utils/sanitizeMarkdown'
 import { diagramScale, nextDiagramZoom, type DiagramZoom } from '../../utils/diagramZoom'
 import { mermaidConfig } from '../../utils/mermaidTheme'
+import { drawDiagram } from '../../utils/mermaidRenderer'
+import { diagramFileName, downloadBlob, exportDiagram, type DiagramFormat } from '../../utils/diagramExport'
 import { captureScroll, headingAtTop, restoreScroll } from '../../utils/scrollAnchor'
 import type { PaneId } from '../../types'
 import TableOfContents from './TableOfContents.vue'
@@ -134,15 +136,11 @@ const rendered = computed(() => sanitizeMarkdownHtml(render(parsed.value.body), 
 // Mermaid diagrams render on the client, outside the markdown-it → DOMPurify
 // pipeline: useMarkdown.ts emits a plain `<div class="mermaid">source</div>`
 // (mermaid.js's own convention) and this walks the DOM after each render to
-// turn those into SVG. Loaded lazily since mermaid is a large dependency
-// that most documents never need.
-let mermaid: typeof import('mermaid')['default'] | null = null
-
+// turn those into SVG.
 async function renderMermaidBlocks() {
   if (!contentRef.value) return
   const blocks = Array.from(contentRef.value.querySelectorAll<HTMLElement>('.mermaid-block .mermaid'))
   if (blocks.length === 0) return
-  if (!mermaid) mermaid = (await import('mermaid')).default
   const dark = theme.value !== 'light'
   const { fontFamily } = getComputedStyle(document.body)
   for (const el of blocks) {
@@ -159,9 +157,11 @@ async function renderMermaidBlocks() {
     el.classList.remove('mermaid-error')
     el.textContent = source
     try {
-      const own = await mermaid.parse(source, { suppressErrors: true })
-      mermaid.initialize(mermaidConfig(dark, fontFamily, Boolean(own && own.config.theme)))
-      await mermaid.run({ nodes: [el] })
+      await drawDiagram(
+        source,
+        (ownTheme) => mermaidConfig(dark, fontFamily, Boolean(ownTheme)),
+        (mermaid) => mermaid.run({ nodes: [el] })
+      )
       // mermaid defaults every diagram type to useMaxWidth: true, which sets
       // width="100%" on the SVG so it shrinks (text included) to fit a
       // narrow reading pane instead of staying legible. Re-pointing the SVG
@@ -439,9 +439,9 @@ watch(
   { immediate: true }
 )
 
-function flashFeedback(el: HTMLElement, ok: boolean) {
+function flashFeedback(el: HTMLElement, ok: boolean, message = ok ? t('common.copied') : t('common.copyFailed')) {
   const original = el.textContent
-  el.textContent = ok ? t('common.copied') : t('common.copyFailed')
+  el.textContent = message
   el.classList.add(ok ? 'copy-ok' : 'copy-fail')
   window.setTimeout(() => {
     el.textContent = original
@@ -462,6 +462,27 @@ async function copyToClipboard(el: HTMLElement, text: string) {
   }
 }
 
+async function saveDiagram(block: HTMLElement, format: DiagramFormat) {
+  const menu = block.querySelector<HTMLDetailsElement>('.mermaid-save')
+  const label = menu?.querySelector<HTMLElement>('summary')
+  menu?.removeAttribute('open')
+  const blocks = Array.from(contentRef.value?.querySelectorAll('.mermaid-block') ?? [])
+  const fileName = diagramFileName(props.filePath, blocks.indexOf(block), format)
+  try {
+    const source = block.querySelector('code')?.textContent ?? ''
+    downloadBlob(await exportDiagram(source, format), fileName)
+  } catch {
+    if (label) flashFeedback(label, false, t('viewer.markdown.saveFailed'))
+  }
+}
+
+// An open save menu closes when the reader clicks anywhere else.
+useEventListener(document, 'click', (e) => {
+  contentRef.value?.querySelectorAll('.mermaid-save[open]').forEach((menu) => {
+    if (!menu.contains(e.target as Node)) menu.removeAttribute('open')
+  })
+})
+
 function handleClick(e: MouseEvent) {
   const target = e.target as HTMLElement
 
@@ -478,6 +499,14 @@ function handleClick(e: MouseEvent) {
     e.preventDefault()
     const block = fullscreenBtn.closest('.mermaid-block') as HTMLElement | null
     if (block) openMermaidFullscreen(block)
+    return
+  }
+
+  const saveBtn = target.closest<HTMLElement>('[data-diagram-save]')
+  if (saveBtn) {
+    e.preventDefault()
+    const block = saveBtn.closest<HTMLElement>('.mermaid-block')
+    if (block) saveDiagram(block, saveBtn.dataset.diagramSave === 'svg' ? 'svg' : 'png')
     return
   }
 
@@ -765,6 +794,7 @@ function handleClick(e: MouseEvent) {
   position: static;
 }
 .prose .mermaid-fullscreen-btn,
+.prose .mermaid-save-btn,
 .prose .mermaid-zoom-btn {
   font-size: 0.7rem;
   padding: 0.2rem 0.55rem;
@@ -778,11 +808,15 @@ function handleClick(e: MouseEvent) {
 }
 .prose .code-block:hover .mermaid-fullscreen-btn,
 .prose .code-block:hover .mermaid-zoom-btn,
+.prose .code-block:hover .mermaid-save-btn,
+.prose .mermaid-save[open] .mermaid-save-btn,
+.prose .mermaid-save-btn:focus-visible,
 .prose .mermaid-zoom-btn:focus-visible,
 .prose .mermaid-fullscreen-btn:focus-visible {
   opacity: 1;
 }
 .prose .mermaid-fullscreen-btn:hover,
+.prose .mermaid-save-btn:hover,
 .prose .mermaid-zoom-btn:hover {
   color: #3b82f6;
   border-color: #3b82f6;
@@ -791,7 +825,38 @@ function handleClick(e: MouseEvent) {
   min-width: 3.2rem;
   font-variant-numeric: tabular-nums;
 }
-/* There is nothing to zoom until the diagram has been drawn. */
+/* The menu drops below its button, over the diagram. */
+.prose .mermaid-save { position: relative; }
+.prose .mermaid-save-btn {
+  list-style: none;
+  user-select: none;
+}
+.prose .mermaid-save-btn::-webkit-details-marker { display: none; }
+.prose .mermaid-save-btn.copy-fail { color: #f87171; }
+.prose .mermaid-save-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-size: 0.75rem;
+}
+.prose .mermaid-save-menu button { padding: 0.35rem 0.9rem; }
+:root.dark .prose .mermaid-save-menu { background: #161b22; color: #e5e7eb; }
+:root:not(.dark) .prose .mermaid-save-menu { background: #ffffff; color: #1f2937; }
+.prose .mermaid-save-menu button:hover,
+.prose .mermaid-save-menu button:focus-visible {
+  background: #3b82f6;
+  color: #ffffff;
+}
+/* There is nothing to zoom or save until the diagram has been drawn. */
+.prose .mermaid-block:not(:has(.mermaid > svg)) .mermaid-save,
 .prose .mermaid-block:not(:has(.mermaid > svg)) .mermaid-zoom-btn {
   display: none;
 }
