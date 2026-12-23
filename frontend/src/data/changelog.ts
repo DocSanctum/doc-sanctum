@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 // Keep each change to one short line that a user can scan at a glance.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.9.0',
+    date: '2026-12-23',
+    changes: [
+      'Zen mode shows only the active pane (Ctrl+Shift+Z)',
+      'Wide diagrams shrink to fit and have zoom buttons',
+      'Diagrams use the app\'s colors in light and dark mode',
+      'Save diagrams as PNG or SVG',
+      'Diagrams on shared pages open full screen with zoom',
+      'New share links are shorter; old links still work',
+    ],
+  },
+  {
     version: '1.8.0',
     date: '2026-12-22',
     changes: [
