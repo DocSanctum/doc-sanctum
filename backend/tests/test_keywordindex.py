@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import unicodedata
+
 import backend.app.keywordindex.client as keywordindex_module
 import pytest
 import pytest_asyncio
@@ -44,7 +46,7 @@ async def session_factory(monkeypatch, tmp_path):
 
 def test_search_lines_basic_match():
     lines = ["Hello world\n", "No match here\n", "Hello again\n"]
-    matches = _search_lines(lines, "hello")
+    matches = _search_lines([(None, lines)], ["hello"])
     assert len(matches) == 2
     assert matches[0]["line_number"] == 1
     assert matches[1]["line_number"] == 3
@@ -52,34 +54,34 @@ def test_search_lines_basic_match():
 
 def test_search_lines_case_insensitive():
     lines = ["INSTALLATION guide\n", "other line\n"]
-    matches = _search_lines(lines, "installation")
+    matches = _search_lines([(None, lines)], ["installation"])
     assert len(matches) == 1
     assert "INSTALLATION" in matches[0]["line"]
 
 
 def test_search_lines_no_match():
     lines = ["foo\n", "bar\n"]
-    matches = _search_lines(lines, "xyzzy_nonexistent")
+    matches = _search_lines([(None, lines)], ["xyzzy_nonexistent"])
     assert matches == []
 
 
 def test_search_lines_context_bounds():
     lines = [f"line {i}\n" for i in range(10)]
     lines[0] = "match here\n"
-    matches = _search_lines(lines, "match here")
+    matches = _search_lines([(None, lines)], ["match here"])
     assert matches[0]["line_number"] == 1
     assert len(matches[0]["context"]) <= 5
 
 
 def test_search_lines_max_matches_per_file():
     lines = [f"keyword line {i}\n" for i in range(MAX_MATCHES_PER_FILE + 5)]
-    matches = _search_lines(lines, "keyword")
+    matches = _search_lines([(None, lines)], ["keyword"])
     assert len(matches) == MAX_MATCHES_PER_FILE
 
 
 def test_search_lines_context_includes_surrounding():
     lines = ["before\n", "target match\n", "after\n"]
-    matches = _search_lines(lines, "target match")
+    matches = _search_lines([(None, lines)], ["target match"])
     assert len(matches) == 1
     ctx = matches[0]["context"]
     assert "before" in ctx[0]
@@ -221,6 +223,111 @@ async def test_query_no_match_returns_empty(session_factory):
 @pytest.mark.asyncio
 async def test_query_empty_source_ids_returns_empty(session_factory):
     assert await query([], "keyword") == []
+
+
+# --- query(): multi-word matching ---
+
+
+@pytest.mark.asyncio
+async def test_query_finds_words_that_are_not_adjacent(session_factory):
+    await upsert_document("s1", "a.md", [(None, "docker needs\na proxy here")])
+    await upsert_document("s1", "b.md", [(None, "docker only")])
+    for q in ("docker proxy", "proxy docker", "  Docker   PROXY "):
+        assert {h["path"] for h in await query(["s1"], q)} == {"a.md"}
+
+
+@pytest.mark.asyncio
+async def test_query_mixes_short_and_long_words(session_factory):
+    await upsert_document("s1", "a.md", [(None, "검색 화면의\n기본 설정값 안내")])
+    await upsert_document("s1", "b.md", [(None, "검색만 있는 문서")])
+    assert {h["path"] for h in await query(["s1"], "검색 설정값")} == {"a.md"}
+
+
+@pytest.mark.asyncio
+async def test_quoted_words_must_be_adjacent(session_factory):
+    await upsert_document("s1", "a.md", [(None, "docker needs a proxy")])
+    await upsert_document("s1", "b.md", [(None, "the docker proxy setup")])
+    assert [h["path"] for h in await query(["s1"], '"docker proxy"')] == ["b.md"]
+
+
+@pytest.mark.asyncio
+async def test_unbalanced_quote_and_fts_operators_are_plain_text(session_factory):
+    await upsert_document("s1", "a.md", [(None, 'say "hello OR bye')])
+    assert len(await query(["s1"], '"hello')) == 1
+    assert await query(["s1"], "hello NOT") == []
+    assert await query(["s1"], "   ") == []
+
+
+@pytest.mark.asyncio
+async def test_words_may_be_spread_over_pdf_pages(session_factory):
+    await upsert_document("s1", "a.pdf", [(1, "docker intro"), (2, "proxy notes")])
+    hits = await query(["s1"], "docker proxy")
+    assert [h["page"] for h in hits] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_file_name_can_supply_a_word_but_not_the_whole_match(session_factory):
+    await upsert_document("s1", "ops/docker.md", [(None, "proxy settings")])
+    assert [h["line"] for h in await query(["s1"], "docker proxy")] == [
+        "proxy settings"
+    ]
+    assert await query(["s1"], "docker") == []
+    assert await query(["s1"], "ops proxy") == []
+
+
+@pytest.mark.asyncio
+async def test_decomposed_korean_file_name_is_matched(session_factory):
+    path = unicodedata.normalize("NFD", "설정.md")
+    await upsert_document("s1", path, [(None, "검색 안내")])
+    assert [h["path"] for h in await query(["s1"], "검색 설정")] == [path]
+
+
+@pytest.mark.asyncio
+async def test_only_lines_matching_the_most_words_are_returned(session_factory):
+    content = "docker one\nproxy for docker\nproxy two\nthe docker proxy"
+    await upsert_document("s1", "a.md", [(None, content)])
+    hits = await query(["s1"], "docker proxy")
+    # The line with the exact phrase comes before the one with loose words.
+    assert [h["line_number"] for h in hits] == [4, 2]
+
+
+# --- query(): ranking and per-document cap ---
+
+
+@pytest.mark.asyncio
+async def test_documents_are_ranked_across_sources(session_factory):
+    await upsert_document("s1", "a-body.md", [(None, "about a proxy")])
+    await upsert_document("s1", "b-heading.md", [(None, "## Proxy\ntext")])
+    await upsert_document("s2", "proxy.md", [(None, "about a proxy")])
+    hits = await query(["s1", "s2"], "proxy")
+    assert [h["path"] for h in hits] == ["proxy.md", "b-heading.md", "a-body.md"]
+
+
+@pytest.mark.asyncio
+async def test_exact_phrase_ranks_above_scattered_words(session_factory):
+    scattered = "docker\nproxy\n" * 20
+    await upsert_document("s1", "a.md", [(None, scattered)])
+    await upsert_document("s1", "b.md", [(None, "use the docker proxy")])
+    hits = await query(["s1"], "docker proxy")
+    assert hits[0]["path"] == "b.md"
+
+
+@pytest.mark.asyncio
+async def test_all_words_on_one_line_rank_above_one_word_in_the_file_name(
+    session_factory,
+):
+    await upsert_document("s1", "proxy.md", [(None, "docker\n\nproxy")])
+    await upsert_document("s1", "z.md", [(None, "docker behind a proxy\n" * 3)])
+    hits = await query(["s1"], "docker proxy")
+    assert hits[0]["path"] == "z.md"
+
+
+@pytest.mark.asyncio
+async def test_cap_applies_per_document_not_per_page(session_factory):
+    page = "keyword\n" * 8
+    await upsert_document("s1", "a.pdf", [(1, page), (2, page)])
+    assert len(await query(["s1"], "keyword")) == MAX_MATCHES_PER_FILE
+    assert len(await query(["s1"], "keyword", per_document=3)) == 3
 
 
 # --- Persistence across restart (US2, spec.md) — doc_fts lives in the same

@@ -70,6 +70,9 @@
               {{ t('search.moreMatches') }}
             </p>
           </template>
+          <p v-if="search.truncated.value" class="text-xs text-gray-400 px-3 py-2">
+            {{ t('search.truncated', { shown: search.results.value.length, total: search.totalDocuments.value }) }}
+          </p>
           <div v-if="search.warnings.value.length" class="border-t border-gray-200 dark:border-gray-700 mt-1 pt-1">
             <p v-for="(w, i) in search.warnings.value" :key="i" class="text-xs text-amber-500 px-3 py-1">
               {{ t('search.warning', { name: w.source_name ?? '', message: w.message }) }}
@@ -171,9 +174,8 @@ function isGroupTruncated(match: SearchMatch): boolean {
   return (groupCounts.value.get(`${match.source_id}:${match.path}`) ?? 0) >= MAX_MATCHES_PER_FILE
 }
 
-// Matches are laid out in contiguous source→document runs (api/search.py
-// iterates per source and extends the list), so only show "more matches"
-// after the last item of a given (source_id, path) run.
+// The API ranks whole documents and keeps each one's matches together, so
+// "more matches" only shows after the last item of a (source_id, path) run.
 function isLastInGroup(match: SearchMatch, index: number): boolean {
   const next = search.results.value[index + 1]
   return !next || next.source_id !== match.source_id || next.path !== match.path

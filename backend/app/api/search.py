@@ -6,12 +6,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.database import async_session_factory
-from ..mcp.tools.search_documents import _search_source
+from ..keywordindex.client import MAX_MATCHES_PER_FILE
+from ..mcp.tools.search_documents import search_sources
 from ..mcp.tools.semantic_search_documents import DEFAULT_TOP_K
 from ..models.source import Source
 from ..vectorstore import client as vector_client
 
 router = APIRouter(tags=["search"])
+
+MAX_RESULTS = 100
 
 
 async def _load_sources(session: AsyncSession, source_id: str | None) -> list[Source]:
@@ -56,6 +59,8 @@ class SearchWarning(BaseModel):
 class SearchResponse(BaseModel):
     query: str
     matches: list[SearchMatch]
+    total_documents: int
+    truncated: bool
     warnings: list[SearchWarning]
 
 
@@ -70,20 +75,8 @@ async def search(
     async with async_session_factory() as session:
         sources = await _load_sources(session, source_id)
 
-    all_matches: list[dict[str, Any]] = []
-    all_warnings: list[dict[str, Any]] = []
-
-    for source in sources:
-        matches, warning = await _search_source(source, q)
-        all_matches.extend(matches)
-        if warning:
-            all_warnings.append(warning)
-
-    return SearchResponse(
-        query=q,
-        matches=[SearchMatch(**m) for m in all_matches],
-        warnings=[SearchWarning(**w) for w in all_warnings],
-    )
+    result = await search_sources(sources, q, MAX_RESULTS, MAX_MATCHES_PER_FILE)
+    return SearchResponse(query=q, **result)
 
 
 class SemanticMatch(BaseModel):

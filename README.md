@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/e4d861a0-b839-4707-8e1c-19dbbe9ba31f
 Most teams end up with documentation spread across a handful of repos, a local notes folder, maybe a wiki nobody updates. DocSanctum doesn't try to replace any of that — it just gives you one viewer and one search box on top of what already exists.
 
 - **One tree, many sources.** Register a local folder, a GitHub repo, or a GitLab project, and they all show up side by side in the same file tree.
-- **Search that actually finds things.** A keyword search command palette for exact matches, plus semantic search for when you remember what a doc was about but not the words it used.
+- **Search that actually finds things.** A keyword search command palette that finds documents containing every word you type (put quotes around an exact phrase), plus semantic search for when you remember what a doc was about but not the words it used.
 - **A reading experience worth using.** Tabs to keep several documents open, split-view panes to read two at once, a table of contents, reading progress, code block copy buttons, permalinks, dark mode.
 - **MCP built in, not bolted on.** The backend exposes `list_documents`, `read_document`, `search_documents`, and `semantic_search_documents` as MCP tools, so Claude or any other MCP client can answer questions using your actual docs instead of guessing.
 - **Self-hosted by default.** Runs entirely in Docker containers on infrastructure you control. Optional GitHub/GitLab tokens are only used to read the repos you register.
