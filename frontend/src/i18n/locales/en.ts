@@ -248,6 +248,7 @@ export const en = {
     noResults: 'No results found',
     loading: 'Searching...',
     moreMatches: 'More matches in this document',
+    truncated: 'Found in {total} documents. Only the top {shown} matches are shown, so add a word to narrow it down.',
     warning: '{name}: {message}',
     openInPane: 'Open in pane {paneId}',
     openInLabel: 'Open in:',

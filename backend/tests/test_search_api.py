@@ -3,6 +3,7 @@ from __future__ import annotations
 import backend.app.api.search as search_module
 import pytest
 import pytest_asyncio
+from backend.app.keywordindex import client as keyword_client
 from backend.app.models.source import Source
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -63,26 +64,25 @@ def _match(
 
 
 @pytest.fixture
-def fake_search_source(monkeypatch):
-    hits_by_source: dict[str, tuple[list[dict], dict | None]] = {}
+def fake_index(monkeypatch):
+    """Stands in for the keyword index: ranked hits, filtered by source."""
+    ranked: list[dict] = []
 
-    async def _fake(source: Source, query: str):
-        return hits_by_source.get(source.id, ([], None))
+    async def _fake(source_ids, query_text, per_document):
+        return [h for h in ranked if h["source_id"] in source_ids]
 
-    monkeypatch.setattr(search_module, "_search_source", _fake)
-    return hits_by_source
+    monkeypatch.setattr(keyword_client, "query", _fake)
+    return ranked
 
 
-async def test_search_merges_matches_across_sources(
-    session_factory, fake_search_source
-):
+async def test_search_merges_matches_across_sources(session_factory, fake_index):
     s1 = Source(name="s1", type="local", path="/a")
     s2 = Source(name="s2", type="local", path="/b")
     await _insert_source(session_factory, s1)
     await _insert_source(session_factory, s2)
 
-    fake_search_source[s1.id] = ([_match("a.md", s1)], None)
-    fake_search_source[s2.id] = ([_match("b.md", s2)], None)
+    fake_index.append(_match("a.md", s1))
+    fake_index.append(_match("b.md", s2))
 
     result = await search_module.search(q="keyword")
 
@@ -91,15 +91,12 @@ async def test_search_merges_matches_across_sources(
 
 
 async def test_search_includes_page_for_pdf_match_and_omits_it_for_markdown(
-    session_factory, fake_search_source
+    session_factory, fake_index
 ):
     s1 = Source(name="s1", type="local", path="/a")
     await _insert_source(session_factory, s1)
 
-    fake_search_source[s1.id] = (
-        [_match("a.md", s1), _match("b.pdf", s1, page=2)],
-        None,
-    )
+    fake_index.extend([_match("a.md", s1), _match("b.pdf", s1, page=2)])
 
     result = await search_module.search(q="keyword")
 
@@ -108,33 +105,33 @@ async def test_search_includes_page_for_pdf_match_and_omits_it_for_markdown(
     assert by_path["b.pdf"].page == 2
 
 
-async def test_search_scoped_to_source_id(session_factory, fake_search_source):
+async def test_search_scoped_to_source_id(session_factory, fake_index):
     s1 = Source(name="s1", type="local", path="/a")
     s2 = Source(name="s2", type="local", path="/b")
     await _insert_source(session_factory, s1)
     await _insert_source(session_factory, s2)
 
-    fake_search_source[s1.id] = ([_match("a.md", s1)], None)
-    fake_search_source[s2.id] = ([_match("b.md", s2)], None)
+    fake_index.append(_match("a.md", s1))
+    fake_index.append(_match("b.md", s2))
 
     result = await search_module.search(q="keyword", source_id=s1.id)
 
     assert [m.path for m in result.matches] == ["a.md"]
 
 
-async def test_unknown_source_id_raises_404(session_factory, fake_search_source):
+async def test_unknown_source_id_raises_404(session_factory, fake_index):
     with pytest.raises(HTTPException) as exc_info:
         await search_module.search(q="keyword", source_id="does-not-exist")
     assert exc_info.value.status_code == 404
 
 
-async def test_blank_query_raises_400(session_factory, fake_search_source):
+async def test_blank_query_raises_400(session_factory, fake_index):
     with pytest.raises(HTTPException) as exc_info:
         await search_module.search(q="   ")
     assert exc_info.value.status_code == 400
 
 
-async def test_no_matches_returns_empty_list(session_factory, fake_search_source):
+async def test_no_matches_returns_empty_list(session_factory, fake_index):
     s1 = Source(name="s1", type="local", path="/a")
     await _insert_source(session_factory, s1)
 
@@ -144,21 +141,31 @@ async def test_no_matches_returns_empty_list(session_factory, fake_search_source
     assert result.warnings == []
 
 
-async def test_warning_from_one_source_does_not_drop_other_results(
-    session_factory, fake_search_source
-):
+async def test_search_keeps_the_ranking_across_sources(session_factory, fake_index):
     s1 = Source(name="s1", type="local", path="/a")
     s2 = Source(name="s2", type="local", path="/b")
     await _insert_source(session_factory, s1)
     await _insert_source(session_factory, s2)
-
-    fake_search_source[s1.id] = (
-        [],
-        {"source_id": s1.id, "message": "Source unreachable"},
-    )
-    fake_search_source[s2.id] = ([_match("b.md", s2)], None)
+    fake_index.extend([_match("b.md", s2), _match("a.md", s1)])
 
     result = await search_module.search(q="keyword")
 
-    assert [m.path for m in result.matches] == ["b.md"]
-    assert result.warnings[0].source_id == s1.id
+    assert [(m.path, m.source_name) for m in result.matches] == [
+        ("b.md", "s2"),
+        ("a.md", "s1"),
+    ]
+    assert result.total_documents == 2
+    assert result.truncated is False
+
+
+async def test_search_caps_the_results_and_reports_it(session_factory, fake_index):
+    s1 = Source(name="s1", type="local", path="/a")
+    await _insert_source(session_factory, s1)
+    count = search_module.MAX_RESULTS + 5
+    fake_index.extend(_match(f"{i}.md", s1) for i in range(count))
+
+    result = await search_module.search(q="keyword")
+
+    assert len(result.matches) == search_module.MAX_RESULTS
+    assert result.total_documents == count
+    assert result.truncated is True

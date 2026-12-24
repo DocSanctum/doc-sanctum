@@ -124,6 +124,25 @@ describe('CommandPalette', () => {
     expect(wrapper.text()).toContain('More matches in this document')
   })
 
+  it('says that results were cut off only when the API reports it', async () => {
+    vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
+    const response = { query: 'kw', matches: [makeMatch()], warnings: [], total_documents: 108 }
+    vi.mocked(api.search).mockResolvedValueOnce({ ...response, truncated: true })
+    vi.mocked(api.search).mockResolvedValueOnce({ ...response, truncated: false })
+    wrapper = mountPalette()
+    useSearch().open()
+
+    useSearch().setQuery('kw')
+    await wait(300)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Found in 108 documents')
+
+    useSearch().setQuery('kw more')
+    await wait(300)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Found in 108 documents')
+  })
+
   it('shows the page number for a PDF match and omits it for a Markdown match', async () => {
     vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
     vi.mocked(api.search).mockResolvedValue({

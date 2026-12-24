@@ -189,6 +189,8 @@ export interface SearchWarning {
 export interface SearchResponse {
   query: string
   matches: SearchMatch[]
+  total_documents: number
+  truncated: boolean
   warnings: SearchWarning[]
 }
 
