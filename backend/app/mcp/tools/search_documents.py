@@ -7,28 +7,30 @@ from ...core.database import async_session_factory
 from ...keywordindex import client as keyword_client
 from ...models.source import Source
 
-
-async def _search_source(
-    source: Source, query: str
-) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    """Search this source's already-indexed content for query (FR-001, FR-004,
-    011-keyword-search-fts) — no live access to the source (filesystem/remote
-    API) happens here; all matching is against the keyword index built by
-    vectorstore/indexer.py, so there's no "live fetch failed" warning case
-    anymore (contracts/search-contract.md)."""
-    hits = await keyword_client.query([source.id], query)
-    for hit in hits:
-        hit["source_name"] = source.name
-    return hits, None
+DEFAULT_MAX_RESULTS = 30
+MATCHES_PER_DOCUMENT = 3
 
 
-async def search_documents_handler(query: str, source_id: str | None = None) -> str:
-    """Search documents (Markdown or PDF) for a keyword and return matching lines with context.
+async def search_sources(
+    sources: list[Source], query: str, limit: int, per_document: int
+) -> dict[str, Any]:
+    """Search the keyword index of all given sources and keep the best matches.
 
-    Args:
-        query: Search keyword (case-insensitive substring match).
-        source_id: Optional source UUID to limit search scope.
-    """
+    Shared by the MCP tool and the REST endpoint. No source is contacted here,
+    because the indexer has already stored every document's text."""
+    names = {source.id: source.name for source in sources}
+    hits = await keyword_client.query(list(names), query, per_document=per_document)
+    return {
+        "matches": [
+            {**hit, "source_name": names[hit["source_id"]]} for hit in hits[:limit]
+        ],
+        "total_documents": len({(hit["source_id"], hit["path"]) for hit in hits}),
+        "truncated": len(hits) > limit,
+        "warnings": [],
+    }
+
+
+async def _load_sources(source_id: str | None) -> list[Source]:
     async with async_session_factory() as session:
         if source_id:
             rows = (
@@ -47,18 +49,26 @@ async def search_documents_handler(query: str, source_id: str | None = None) -> 
 
     if source_id and not rows:
         raise ValueError(f"Source not found: {source_id}")
+    return [Source.from_row(dict(r)) for r in rows]
 
-    sources = [Source.from_row(dict(r)) for r in rows]
-    all_matches: list[dict[str, Any]] = []
-    all_warnings: list[dict[str, Any]] = []
 
-    for source in sources:
-        matches, warning = await _search_source(source, query)
-        all_matches.extend(matches)
-        if warning:
-            all_warnings.append(warning)
+async def search_documents_handler(
+    query: str, source_id: str | None = None, max_results: int | None = None
+) -> str:
+    """Search documents (Markdown or PDF) for keywords and return matching lines with context.
 
-    return json.dumps(
-        {"query": query, "matches": all_matches, "warnings": all_warnings},
-        ensure_ascii=False,
-    )
+    A document matches when it contains every word of the query, in any order.
+    The best documents come first, with up to 3 lines each. Use read_document
+    for the full text. "truncated" is true when max_results cut the list, and
+    "total_documents" counts every matching document.
+
+    Args:
+        query: Search keywords (case-insensitive substring match). Put double
+            quotes around words that must appear together, e.g. "docker proxy".
+        source_id: Optional source UUID to limit search scope.
+        max_results: Maximum number of matching lines to return (default 30).
+    """
+    sources = await _load_sources(source_id)
+    limit = max(1, max_results or DEFAULT_MAX_RESULTS)
+    result = await search_sources(sources, query, limit, MATCHES_PER_DOCUMENT)
+    return json.dumps({"query": query, **result}, ensure_ascii=False)

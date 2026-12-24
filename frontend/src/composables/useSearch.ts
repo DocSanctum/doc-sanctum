@@ -21,6 +21,8 @@ const query = ref('')
 const mode = ref<SearchMode>('keyword')
 const results = ref<SearchMatch[]>([])
 const warnings = ref<SearchWarning[]>([])
+const totalDocuments = ref(0)
+const truncated = ref(false)
 const loading = ref(false)
 const semanticResults = ref<SemanticMatch[]>([])
 const semanticWarnings = ref<SearchWarning[]>([])
@@ -37,6 +39,7 @@ async function runSearch(q: string) {
   if (!trimmed) {
     requestToken++
     results.value = []
+    truncated.value = false
     warnings.value = []
     loading.value = false
     return
@@ -47,10 +50,13 @@ async function runSearch(q: string) {
     const res = await api.search(trimmed)
     if (token !== requestToken) return
     results.value = res.matches
+    totalDocuments.value = res.total_documents
+    truncated.value = res.truncated
     warnings.value = res.warnings
   } catch {
     if (token !== requestToken) return
     results.value = []
+    truncated.value = false
     warnings.value = []
   } finally {
     if (token === requestToken) loading.value = false
@@ -113,6 +119,7 @@ export function useSearch() {
     isOpen.value = false
     query.value = ''
     results.value = []
+    truncated.value = false
     warnings.value = []
     semanticResults.value = []
     semanticWarnings.value = []
@@ -127,6 +134,8 @@ export function useSearch() {
     mode,
     results,
     warnings,
+    totalDocuments,
+    truncated,
     loading,
     semanticResults,
     semanticWarnings,
