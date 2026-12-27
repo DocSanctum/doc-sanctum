@@ -6,7 +6,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.database import async_session_factory
-from ..keywordindex.client import MAX_MATCHES_PER_FILE
 from ..mcp.tools.search_documents import search_sources
 from ..mcp.tools.semantic_search_documents import DEFAULT_TOP_K
 from ..models.source import Source
@@ -14,7 +13,7 @@ from ..vectorstore import client as vector_client
 
 router = APIRouter(tags=["search"])
 
-MAX_RESULTS = 100
+MAX_RESULTS = 300
 
 
 async def _load_sources(session: AsyncSession, source_id: str | None) -> list[Source]:
@@ -46,6 +45,7 @@ class SearchMatch(BaseModel):
     line_number: int
     line: str
     page: int | None = None
+    document_matches: int
     context: list[str]
 
 
@@ -75,7 +75,7 @@ async def search(
     async with async_session_factory() as session:
         sources = await _load_sources(session, source_id)
 
-    result = await search_sources(sources, q, MAX_RESULTS, MAX_MATCHES_PER_FILE)
+    result = await search_sources(sources, q, MAX_RESULTS)
     return SearchResponse(query=q, **result)
 
 

@@ -326,8 +326,9 @@ async def test_all_words_on_one_line_rank_above_one_word_in_the_file_name(
 async def test_cap_applies_per_document_not_per_page(session_factory):
     page = "keyword\n" * 8
     await upsert_document("s1", "a.pdf", [(1, page), (2, page)])
-    assert len(await query(["s1"], "keyword")) == MAX_MATCHES_PER_FILE
-    assert len(await query(["s1"], "keyword", per_document=3)) == 3
+    hits = await query(["s1"], "keyword")
+    assert len(hits) == MAX_MATCHES_PER_FILE
+    assert {h["document_matches"] for h in hits} == {16}
 
 
 # --- Persistence across restart (US2, spec.md) — doc_fts lives in the same

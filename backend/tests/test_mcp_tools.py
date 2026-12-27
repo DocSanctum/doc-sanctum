@@ -14,8 +14,8 @@ def index_calls(monkeypatch):
     """Fakes one source and an index that holds 40 matching documents."""
     calls: list[tuple] = []
 
-    async def fake_query(source_ids, query_text, per_document):
-        calls.append((source_ids, query_text, per_document))
+    async def fake_query(source_ids, query_text):
+        calls.append((source_ids, query_text))
         return [
             {
                 "source_id": "s1",
@@ -38,8 +38,7 @@ def index_calls(monkeypatch):
 async def test_search_documents_is_capped_by_default(index_calls):
     result = json.loads(await search_documents_module.search_documents_handler("kw"))
 
-    per_document = search_documents_module.MATCHES_PER_DOCUMENT
-    assert index_calls == [(["s1"], "kw", per_document)]
+    assert index_calls == [(["s1"], "kw")]
     assert len(result["matches"]) == search_documents_module.DEFAULT_MAX_RESULTS
     assert result["matches"][0]["source_name"] == "demo"
     assert result["total_documents"] == 40

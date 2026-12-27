@@ -176,6 +176,7 @@ export interface SearchMatch {
   line_number: number
   line: string
   page?: number | null
+  document_matches: number
   context: string[]
 }
 
