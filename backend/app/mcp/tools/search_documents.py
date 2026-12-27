@@ -8,18 +8,17 @@ from ...keywordindex import client as keyword_client
 from ...models.source import Source
 
 DEFAULT_MAX_RESULTS = 30
-MATCHES_PER_DOCUMENT = 3
 
 
 async def search_sources(
-    sources: list[Source], query: str, limit: int, per_document: int
+    sources: list[Source], query: str, limit: int
 ) -> dict[str, Any]:
     """Search the keyword index of all given sources and keep the best matches.
 
     Shared by the MCP tool and the REST endpoint. No source is contacted here,
     because the indexer has already stored every document's text."""
     names = {source.id: source.name for source in sources}
-    hits = await keyword_client.query(list(names), query, per_document=per_document)
+    hits = await keyword_client.query(list(names), query)
     return {
         "matches": [
             {**hit, "source_name": names[hit["source_id"]]} for hit in hits[:limit]
@@ -60,7 +59,8 @@ async def search_documents_handler(
     A document matches when it contains every word of the query, in any order.
     The best documents come first, with up to 3 lines each. Use read_document
     for the full text. "truncated" is true when max_results cut the list, and
-    "total_documents" counts every matching document.
+    "total_documents" counts every matching document. "document_matches" is
+    the number of matching lines in that document, including those left out.
 
     Args:
         query: Search keywords (case-insensitive substring match). Put double
@@ -70,5 +70,5 @@ async def search_documents_handler(
     """
     sources = await _load_sources(source_id)
     limit = max(1, max_results or DEFAULT_MAX_RESULTS)
-    result = await search_sources(sources, query, limit, MATCHES_PER_DOCUMENT)
+    result = await search_sources(sources, query, limit)
     return json.dumps({"query": query, **result}, ensure_ascii=False)

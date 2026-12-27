@@ -59,6 +59,7 @@ def _match(
         "line_number": line_number,
         "line": f"match in {path}",
         "page": page,
+        "document_matches": 1,
         "context": [f"match in {path}"],
     }
 
@@ -68,7 +69,7 @@ def fake_index(monkeypatch):
     """Stands in for the keyword index: ranked hits, filtered by source."""
     ranked: list[dict] = []
 
-    async def _fake(source_ids, query_text, per_document):
+    async def _fake(source_ids, query_text):
         return [h for h in ranked if h["source_id"] in source_ids]
 
     monkeypatch.setattr(keyword_client, "query", _fake)

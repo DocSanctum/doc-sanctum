@@ -37,6 +37,7 @@ function makeMatch(overrides: Partial<SearchMatch> = {}): SearchMatch {
     path: 'a.md',
     line_number: 3,
     line: 'keyword line',
+    document_matches: 1,
     context: ['before', 'keyword line', 'after'],
     ...overrides,
   }
@@ -109,19 +110,26 @@ describe('CommandPalette', () => {
     expect(wrapper.text()).toContain('No results found')
   })
 
-  it('renders matches and shows a "more matches" indicator when a document hits the per-file cap', async () => {
+  it('shows "more matches" only for a document with matches left out', async () => {
     vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
-    const cappedMatches = Array.from({ length: 10 }, (_, i) => makeMatch({ line_number: i + 1 }))
-    vi.mocked(api.search).mockResolvedValue({ query: 'kw', matches: cappedMatches, warnings: [] })
+    const response = { query: 'kw', warnings: [], total_documents: 1, truncated: false }
+    const matches = (total: number) =>
+      [1, 2, 3].map((n) => makeMatch({ line_number: n, document_matches: total }))
+    vi.mocked(api.search).mockResolvedValueOnce({ ...response, matches: matches(4) })
+    vi.mocked(api.search).mockResolvedValueOnce({ ...response, matches: matches(3) })
     wrapper = mountPalette()
     useSearch().open()
-    await flushPromises()
 
     useSearch().setQuery('kw')
     await wait(300)
     await flushPromises()
-
     expect(wrapper.text()).toContain('More matches in this document')
+
+    useSearch().setQuery('kw more')
+    await wait(300)
+    await flushPromises()
+    expect(wrapper.text()).toContain('keyword line')
+    expect(wrapper.text()).not.toContain('More matches in this document')
   })
 
   it('says that results were cut off only when the API reports it', async () => {

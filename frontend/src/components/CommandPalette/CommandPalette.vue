@@ -119,11 +119,6 @@ import SearchResultItem from './SearchResultItem.vue'
 import SemanticResultItem from './SemanticResultItem.vue'
 import type { SearchMatch, SemanticMatch, PaneId } from '../../types'
 
-// Must match MAX_MATCHES_PER_FILE in backend/app/keywordindex/client.py
-// (FR-012) — the API response has no explicit "truncated" flag, so we infer
-// it by checking whether a document's match count hit this cap.
-const MAX_MATCHES_PER_FILE = 10
-
 const { t } = useI18n()
 const search = useSearch()
 const { reveal } = useSearchReveal()
@@ -171,7 +166,7 @@ const groupCounts = computed(() => {
 })
 
 function isGroupTruncated(match: SearchMatch): boolean {
-  return (groupCounts.value.get(`${match.source_id}:${match.path}`) ?? 0) >= MAX_MATCHES_PER_FILE
+  return (groupCounts.value.get(`${match.source_id}:${match.path}`) ?? 0) < match.document_matches
 }
 
 // The API ranks whole documents and keeps each one's matches together, so

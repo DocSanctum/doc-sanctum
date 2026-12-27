@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from ..core.database import async_session_factory
 
-MAX_MATCHES_PER_FILE = 10
+MAX_MATCHES_PER_FILE = 3
 CONTEXT_LINES = 2
 
 # Bumped whenever doc_fts's schema/row-shape changes in a way that requires
@@ -44,9 +44,7 @@ def _line_score(line: str, terms: list[str]) -> float:
 
 
 def _search_lines(
-    pages: list[tuple[int | None, list[str]]],
-    terms: list[str],
-    limit: int = MAX_MATCHES_PER_FILE,
+    pages: list[tuple[int | None, list[str]]], terms: list[str]
 ) -> list[dict[str, Any]]:
     """Return one document's lines that contain the most terms, best first."""
     scored = [
@@ -63,12 +61,14 @@ def _search_lines(
             "line_number": i + 1,
             "line": lines[i].rstrip("\n"),
             "page": page,
+            # Callers compare this with the lines they got to see what was left out.
+            "document_matches": len(best),
             "context": [
                 ln.rstrip("\n")
                 for ln in lines[max(0, i - CONTEXT_LINES) : i + CONTEXT_LINES + 1]
             ],
         }
-        for _, page, lines, i in best[:limit]
+        for _, page, lines, i in best[:MAX_MATCHES_PER_FILE]
     ]
 
 
@@ -155,11 +155,7 @@ async def delete_source(source_id: str) -> None:
         await session.commit()
 
 
-async def query(
-    source_ids: list[str],
-    query_text: str,
-    per_document: int = MAX_MATCHES_PER_FILE,
-) -> list[dict[str, Any]]:
+async def query(source_ids: list[str], query_text: str) -> list[dict[str, Any]]:
     """Return matching lines from documents that contain every word of the query.
 
     Documents are ranked together across the given sources, and each one's
@@ -198,7 +194,7 @@ async def query(
         if not found or len(found | name_terms) < len(terms):
             continue
         pages = [(page, content.splitlines()) for page, content in contents]
-        hits = _search_lines(pages, terms, per_document)
+        hits = _search_lines(pages, terms)
         score = _document_score(name_terms, pages, terms)
         ranked.append((score, path, source_id, hits))
     ranked.sort(key=lambda doc: (-doc[0], doc[1], doc[2]))
