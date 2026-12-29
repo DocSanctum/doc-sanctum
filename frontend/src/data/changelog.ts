@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 // Keep each change to one short line that a user can scan at a glance.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.10.0',
+    date: '2026-12-30',
+    changes: [
+      'Search finds documents with all your words, in any order',
+      'Best matches come first; use quotes for an exact phrase',
+      'Similar documents appear when nothing matches your words',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-12-23',
     changes: [
