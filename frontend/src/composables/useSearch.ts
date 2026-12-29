@@ -33,8 +33,16 @@ const activeIndex = ref(0)
 let requestToken = 0
 let semanticRequestToken = 0
 
+function clearSemantic() {
+  semanticRequestToken++
+  semanticResults.value = []
+  semanticWarnings.value = []
+  semanticLoading.value = false
+}
+
 async function runSearch(q: string) {
   const trimmed = q.trim()
+  clearSemantic()
   // FR-013: don't send a request at all when the query is empty or whitespace-only.
   if (!trimmed) {
     requestToken++
@@ -53,6 +61,9 @@ async function runSearch(q: string) {
     totalDocuments.value = res.total_documents
     truncated.value = res.truncated
     warnings.value = res.warnings
+    // Similar documents are more useful than an empty list. Loading stays on
+    // until they arrive, so "no results" does not flash in between.
+    if (!res.matches.length && mode.value === 'keyword') await runSemanticSearch(trimmed)
   } catch {
     if (token !== requestToken) return
     results.value = []
@@ -67,10 +78,7 @@ async function runSemanticSearch(q: string) {
   const trimmed = q.trim()
   // FR-011: same rule as keyword mode — no request for an empty/whitespace-only query.
   if (!trimmed) {
-    semanticRequestToken++
-    semanticResults.value = []
-    semanticWarnings.value = []
-    semanticLoading.value = false
+    clearSemantic()
     return
   }
   const token = ++semanticRequestToken
@@ -89,8 +97,14 @@ async function runSemanticSearch(q: string) {
   }
 }
 
-const debouncedRunSearch = useDebounceFn(runSearch, 250)
-const debouncedRunSemanticSearch = useDebounceFn(runSemanticSearch, 250)
+// A mode switch during the delay already searched in the new mode, so a late
+// call for the old mode must not run and clear those results.
+const debouncedRunSearch = useDebounceFn((q: string) => {
+  if (mode.value === 'keyword') return runSearch(q)
+}, 250)
+const debouncedRunSemanticSearch = useDebounceFn((q: string) => {
+  if (mode.value === 'semantic') return runSemanticSearch(q)
+}, 250)
 
 export function useSearch() {
   function setQuery(value: string) {
@@ -121,11 +135,10 @@ export function useSearch() {
     results.value = []
     truncated.value = false
     warnings.value = []
-    semanticResults.value = []
-    semanticWarnings.value = []
+    loading.value = false
+    clearSemantic()
     activeIndex.value = 0
     requestToken++
-    semanticRequestToken++
   }
 
   return {

@@ -246,6 +246,7 @@ export const en = {
     shortcutHint: '{shortcut} to open · Esc to close',
     noSources: 'No registered sources to search',
     noResults: 'No results found',
+    semanticFallback: 'No document matches these words, so here are documents with a similar meaning.',
     loading: 'Searching...',
     moreMatches: 'More matches in this document',
     truncated: 'Found in {total} documents. Only the top {shown} matches are shown, so add a word to narrow it down.',
