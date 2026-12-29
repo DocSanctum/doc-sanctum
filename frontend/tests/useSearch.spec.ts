@@ -117,6 +117,44 @@ describe('useSearch', () => {
     expect(results.value[0].path).toBe('second.md')
   })
 
+  it('keeps loading until similar documents arrive, and drops them after a newer query', async () => {
+    const empty = { query: 'x', matches: [], warnings: [], total_documents: 0, truncated: false }
+    vi.mocked(api.search).mockResolvedValue(empty)
+    let resolveSemantic!: (value: any) => void
+    vi.mocked(api.semanticSearch).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSemantic = resolve })
+    )
+    const { setQuery, loading, semanticResults } = useSearch()
+
+    setQuery('first')
+    await wait(300)
+    expect(loading.value).toBe(true)
+
+    setQuery('')
+    await wait(300)
+    resolveSemantic({ query: 'first', results: [{ path: 'old.md' }], warnings: [] })
+    await wait(10)
+
+    expect(semanticResults.value).toEqual([])
+    expect(loading.value).toBe(false)
+  })
+
+  it('a delayed keyword search does not clear results after switching to semantic mode', async () => {
+    vi.mocked(api.semanticSearch).mockResolvedValue({
+      query: 'auth',
+      results: [{ source_id: 's1', source_name: 'docs-a', path: 'b.md', chunk_index: 0, score: 0.5, excerpt: 'x' }],
+      warnings: [],
+    })
+    const { setQuery, setMode, semanticResults } = useSearch()
+
+    setQuery('auth')
+    setMode('semantic')
+    await wait(300)
+
+    expect(api.search).not.toHaveBeenCalled()
+    expect(semanticResults.value).toHaveLength(1)
+  })
+
   it('does not call semanticSearch when the query is blank or whitespace-only', async () => {
     const { setMode, setQuery } = useSearch()
 

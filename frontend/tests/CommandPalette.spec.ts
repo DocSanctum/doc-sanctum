@@ -172,6 +172,78 @@ describe('CommandPalette', () => {
     expect(wrapper.text()).toContain('p. 2')
   })
 
+  it('shows similar documents when no document matches the keywords', async () => {
+    vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
+    const empty = { query: 'x', matches: [], warnings: [], total_documents: 0, truncated: false }
+    vi.mocked(api.search).mockResolvedValueOnce(empty)
+    vi.mocked(api.search).mockResolvedValueOnce({ ...empty, matches: [makeMatch()], total_documents: 1 })
+    vi.mocked(api.semanticSearch).mockResolvedValue({
+      query: 'x',
+      results: [makeSemanticMatch({ path: 'first.md' }), makeSemanticMatch({ path: 'second.md' })],
+      warnings: [],
+    })
+    wrapper = mountPalette()
+    useSearch().open()
+    await flushPromises()
+
+    useSearch().setQuery('how do I log in')
+    await wait(300)
+    await flushPromises()
+    expect(wrapper.text()).toContain('documents with a similar meaning')
+    expect(wrapper.text()).toContain('second.md')
+    expect(wrapper.text()).not.toContain('No results found')
+    expect(useSearch().mode.value).toBe('keyword')
+
+    // A query that does match goes straight back to keyword results.
+    useSearch().setQuery('keyword')
+    await wait(300)
+    await flushPromises()
+    expect(wrapper.text()).toContain('keyword line')
+    expect(wrapper.text()).not.toContain('documents with a similar meaning')
+    expect(api.semanticSearch).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the similar document picked with the keyboard', async () => {
+    vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
+    vi.mocked(api.search).mockResolvedValue({
+      query: 'x', matches: [], warnings: [], total_documents: 0, truncated: false,
+    })
+    vi.mocked(api.semanticSearch).mockResolvedValue({
+      query: 'x',
+      results: [makeSemanticMatch({ path: 'first.md' }), makeSemanticMatch({ path: 'second.md' })],
+      warnings: [],
+    })
+    wrapper = mountPalette()
+    useSearch().open()
+    await flushPromises()
+    useSearch().setQuery('how do I log in')
+    await wait(300)
+    await flushPromises()
+
+    const input = wrapper.find('input')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter' })
+
+    expect(usePanes().panes.value[0].filePath).toBe('second.md')
+    expect(useSearch().isOpen.value).toBe(false)
+  })
+
+  it('shows "no results" when similar documents are unavailable too', async () => {
+    vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
+    vi.mocked(api.search).mockResolvedValue({
+      query: 'x', matches: [], warnings: [], total_documents: 0, truncated: false,
+    })
+    vi.mocked(api.semanticSearch).mockRejectedValue(new Error('down'))
+    wrapper = mountPalette()
+    useSearch().open()
+    await flushPromises()
+    useSearch().setQuery('nothing')
+    await wait(300)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No results found')
+  })
+
   it('shows warnings from partially failed sources', async () => {
     vi.mocked(api.getSources).mockResolvedValue([makeSource('s1')])
     vi.mocked(api.search).mockResolvedValue({

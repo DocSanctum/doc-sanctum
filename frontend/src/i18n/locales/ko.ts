@@ -248,6 +248,7 @@ export const ko: MessageSchema = {
     shortcutHint: '{shortcut}로 열기 · Esc로 닫기',
     noSources: '검색할 등록된 소스가 없습니다',
     noResults: '검색 결과가 없습니다',
+    semanticFallback: '일치하는 문서가 없어 의미가 비슷한 문서를 보여 줍니다.',
     loading: '검색 중...',
     moreMatches: '이 문서에 매치가 더 있습니다',
     truncated: '문서 {total}개에서 찾았습니다. 상위 {shown}건만 표시하니 단어를 더해 좁혀 보세요.',

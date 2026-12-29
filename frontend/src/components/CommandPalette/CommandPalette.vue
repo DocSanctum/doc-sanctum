@@ -52,7 +52,7 @@
           <p class="text-sm text-gray-400 px-3 py-4">{{ t('search.loading') }}</p>
         </template>
 
-        <template v-else-if="search.mode.value === 'keyword'">
+        <template v-else-if="!showsSemantic">
           <p
             v-if="hasQuery && search.results.value.length === 0"
             class="text-sm text-gray-400 px-3 py-4"
@@ -81,6 +81,9 @@
         </template>
 
         <template v-else>
+          <p v-if="isFallback" class="text-xs text-gray-500 dark:text-gray-400 px-3 py-2">
+            {{ t('search.semanticFallback') }}
+          </p>
           <!-- FR-007: distinct from "no results" — the engine itself being
                unavailable is a different situation from a query that simply
                has no matching documents. -->
@@ -140,6 +143,15 @@ const hasEngineUnavailableWarning = computed(() =>
   search.semanticWarnings.value.some((w) => w.reason === 'engine_unavailable')
 )
 
+// Keyword mode shows similar documents when no document matches the words.
+// The mode itself stays the same, so the next query is a keyword search again.
+const isFallback = computed(() =>
+  search.mode.value === 'keyword' &&
+  search.results.value.length === 0 &&
+  search.semanticResults.value.length > 0
+)
+const showsSemantic = computed(() => search.mode.value === 'semantic' || isFallback.value)
+
 // Label of the mode Tab would switch *to*, shown in the hint text below the
 // mode tabs so the hint always describes the next press rather than a
 // generic "Tab switches mode" message.
@@ -177,9 +189,9 @@ function isLastInGroup(match: SearchMatch, index: number): boolean {
 }
 
 function activeResultsLength(): number {
-  return search.mode.value === 'keyword'
-    ? search.results.value.length
-    : search.semanticResults.value.length
+  return showsSemantic.value
+    ? search.semanticResults.value.length
+    : search.results.value.length
 }
 
 function moveActive(delta: number) {
@@ -221,12 +233,12 @@ function openSemanticInPane(match: SemanticMatch, paneId: PaneId) {
 }
 
 function selectActive() {
-  if (search.mode.value === 'keyword') {
-    const match = search.results.value[search.activeIndex.value]
-    if (match) selectResult(match)
-  } else {
+  if (showsSemantic.value) {
     const match = search.semanticResults.value[search.activeIndex.value]
     if (match) selectSemanticResult(match)
+  } else {
+    const match = search.results.value[search.activeIndex.value]
+    if (match) selectResult(match)
   }
 }
 
